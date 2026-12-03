@@ -2794,6 +2794,20 @@ public class Jsonata {
         return errors;
     }
 
+    /**
+     * Returns a read-only view of the parsed tree of this expression, for inspecting an expression without
+     * evaluating it.
+     *
+     * <p><b>Experimental:</b> node types and tree shape follow jsonata-js internals and may change in any
+     * release.
+     *
+     * @return the root node of the parsed expression
+     * @see AstNode
+     */
+    public AstNode ast() {
+        return AstNode.wrap(ast);
+    }
+
     final static ThreadLocal<Parser> _parser = new ThreadLocal<>();
     final static synchronized Parser getParser() {
         Parser p = _parser.get();
