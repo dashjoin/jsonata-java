@@ -162,6 +162,19 @@ public class AstTest {
   }
 
   @Test
+  public void testPredicateOnFirstPathStep() {
+    AstNode first = jsonata("$x[0].a").ast().getSteps().get(0);
+    Assertions.assertEquals(1, first.getPredicate().size());
+    Assertions.assertNull(first.getStages());
+  }
+
+  @Test
+  public void testPositionIsEndOfToken() {
+    Assertions.assertEquals(3, jsonata("\"s\"").ast().getPosition());
+    Assertions.assertEquals(4, jsonata("/ab/").ast().getPosition());
+  }
+
+  @Test
   public void testFocusBinding() {
     Assertions.assertEquals("v", jsonata("{ \"email\": E }@$v").ast().getFocus());
     AstNode block = jsonata("({ \"email\": E })@$i").ast();

@@ -20,10 +20,11 @@ import java.util.List;
  * (for example on object constructors, paths and groups).</li>
  * <li>The view is partial: filter contents, the parts of a condition, function procedures and arguments, the
  * operand of a unary minus and sort terms are not exposed.</li>
- * <li>A filter {@code [...]} is listed in {@link #getPredicate()} on a node that is not a path step and in
- * {@link #getStages()} on a path step, so check both.</li>
- * <li>When the expression was parsed in recover mode and {@link Jsonata#getErrors()} is not {@code null}, the
- * tree may contain nodes of type {@code error}.</li>
+ * <li>A filter {@code [...]} applied to a step of an existing path is listed in {@link #getStages()} of that
+ * step; otherwise, including on a node that becomes the first step of a path (as {@code $x} in
+ * {@code $x[0].a}), it is listed in {@link #getPredicate()}. Check both.</li>
+ * <li>If the parser ran in recover mode (not currently exposed by the public API) and
+ * {@link Jsonata#getErrors()} is not {@code null}, the tree may contain nodes of type {@code error}.</li>
  * </ul>
  *
  * <p>Two {@code AstNode} instances are equal when they wrap the same node.
@@ -72,7 +73,8 @@ public final class AstNode {
     }
 
     /**
-     * The position of the node in the expression string.
+     * The position of the node in the expression string: the offset just past the node's token (for example 3
+     * for {@code "s"} and for the {@code +} in {@code 1 + 2}).
      *
      * @return the position, may be 0 for nodes the parser does not position
      */
@@ -144,8 +146,8 @@ public final class AstNode {
     }
 
     /**
-     * The filters {@code [...]} attached to a node that is not a path step. Each entry is a node of type
-     * {@code filter}.
+     * The filters {@code [...]} attached to this node when it is not a later step of a path (see the class
+     * notes). Each entry is a node of type {@code filter}.
      *
      * @return unmodifiable list of filters, or {@code null}
      */
@@ -154,7 +156,7 @@ public final class AstNode {
     }
 
     /**
-     * The stages attached to a path step: filters {@code [...]} (type {@code filter}) and index bindings
+     * The stages attached to a later step of a path: filters {@code [...]} (type {@code filter}) and index bindings
      * {@code #$i} that follow a filter (type {@code index}, the variable name as value).
      *
      * @return unmodifiable list of stages, or {@code null}
