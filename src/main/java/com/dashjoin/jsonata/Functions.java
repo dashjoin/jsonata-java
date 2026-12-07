@@ -2411,7 +2411,10 @@ public class Functions {
         if(expr == null) {
             return null;
         }
-        Object input = Jsonata.current.get().input; // =  this.input;
+        // jsonata(expr) below replaces the thread's current instance:
+        // keep the caller's instance and restore it afterwards
+        Jsonata inst = Jsonata.current.get();
+        Object input = inst.input; // =  this.input;
         if(focus != null) {
             input = focus;
             // if the input is a JSON array, then wrap it in a singleton sequence so it gets treated as a single input
@@ -2422,7 +2425,7 @@ public class Functions {
         }
 
         Jsonata ast;
-        Jsonata.Frame env = Jsonata.current.get().environment;
+        Jsonata.Frame env = inst.environment;
         try {
             ast = jsonata(expr);
         } catch(Throwable err) {
@@ -2430,10 +2433,12 @@ public class Functions {
             //populateMessage(err);
             throw new JException("D3120", -1
             );
+        } finally {
+            Jsonata.current.set(inst);
         }
         Object result = null;
         try {
-            result = Jsonata.current.get().evaluate(ast.ast, input, env);
+            result = inst.evaluate(ast.ast, input, env);
         } catch(Throwable err) {
             // error evaluating the expression passed to $eval
             //populateMessage(err);
