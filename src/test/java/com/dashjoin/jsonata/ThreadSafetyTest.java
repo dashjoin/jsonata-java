@@ -84,6 +84,15 @@ public class ThreadSafetyTest {
     }
 
     @Test
+    public void testEvalResultAsFunctionArgument() {
+        // dashjoin/platform#561: $eval must not leave its parsed expression as the thread's current instance
+        assertEquals("a", jsonata("$keys($eval('{\"a\":1}'))").evaluate(null));
+        assertEquals("a", jsonata("$eval('{\"a\":1}') ~> $keys()").evaluate(null));
+        assertEquals("a", jsonata("$keys($merge([$eval('{\"a\":1}')]))").evaluate(null));
+        assertEquals(List.of("a", "b"), jsonata("$keys($eval('{\"a\":1,\"b\":2}'))").evaluate(null));
+    }
+
+    @Test
     public void testNestedEval() {
         Jsonata expr = jsonata("$eval(\"$eval('a')\")");
         assertEquals(7, expr.evaluate(Map.of("a", 7)));
