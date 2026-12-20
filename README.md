@@ -1,7 +1,7 @@
 # jsonata-java is the JSONata Java reference port
-JSONata reference ported to Java
 
-This is a 1:1 Java port of the [JSONata reference implementation](https://github.com/jsonata-js/jsonata)
+This is a 1:1 Java port of the [JSONata reference implementation](https://github.com/jsonata-js/jsonata).
+In the three months up to May 2026, it was downloaded 600,000 times by 1,000 companies.
 
 ## Features
 * [100% JSONata feature compatibility](https://github.com/dashjoin/jsonata-java/actions/runs/5717119540/job/15490217787)
@@ -18,10 +18,6 @@ This is a 1:1 Java port of the [JSONata reference implementation](https://github
     - [Native jsonata command line tool](https://github.com/dashjoin/jsonata-cli)
 * Enterprise support
     - [Premium support available from the original developers](https://dashjoin.com)
-
-## Built by Dashjoin
-
-jsonata-java is built by [Dashjoin](https://dashjoin.com), the open source platform for data and AI apps.
 
 ## Quick Start
 
@@ -112,7 +108,7 @@ com.dashjoin.jsonata.level = FINE
 See [LoggingTest.java](https://github.com/dashjoin/jsonata-java/blob/main/src/test/java/com/dashjoin/jsonata/LoggingTest.java) for an example.
 
 ## History
-We needed a high performance and 100% compatible engine for the ETL and data transformations of the [Dashjoin Low Code platform](https://github.com/dashjoin/platform). Being a JSON full stack based on Quarkus/Java, JSONata was a very good fit and is even more today.
+We needed a high performance and 100% compatible engine for the ETL and data transformations of the [Dashjoin platform](https://github.com/dashjoin/platform). Being a JSON full stack based on Quarkus/Java, JSONata was a very good fit and is even more today.
 
 In the beginning we used the original Java port, but quickly got lots of issues due to unsupported features and errors that we could not reproduce easily.
 The next solution which was running quite well and stable was to use GraalVM's Javascript engine to run the jsonata-js reference implementation in process of the Java backend. This works OK, but there are performance compromises, especially when there are many switches between the Javascript and the Java context (as is the case with ETL and data transformations).
@@ -210,10 +206,12 @@ mvn install
 
 ## Contribute
 
-We welcome contributions. If you are interested in contributing to Dashjoin, let us know!
-You'll get to know an open-minded and motivated team working together to build the next generation platform.
+Contributions are welcome.
 
-* [Join our Slack](https://join.slack.com/t/dashjoin/shared_invite/zt-1274qbzq9-mwxBq4WwSTJsITjrvYV4pA) and say hello
-* [Follow us](https://twitter.com/dashjoin) on Twitter
-* [Submit](https://github.com/dashjoin/jsonata-java/issues) your ideas by opening an issue with the enhancement label
-* [Help out](https://github.com/dashjoin/jsonata-java/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) by fixing "a good first issue"
+* [Join our Slack](https://join.slack.com/t/dashjoin/shared_invite/zt-1274qbzq9-mwxBq4WwSTJsITjrvYV4pA) and say hello.
+* [Open an issue](https://github.com/dashjoin/jsonata-java/issues) with the `enhancement` label to suggest an idea.
+* [Fix a good first issue](https://github.com/dashjoin/jsonata-java/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+
+## Built by Dashjoin
+
+Built by [Dashjoin](https://dashjoin.com), the team behind the [Dashjoin platform](https://github.com/dashjoin/platform): build the software you need with AI, on an open ontology of your data. Verifiable agentic engineering, open source.
