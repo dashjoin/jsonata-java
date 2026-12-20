@@ -843,7 +843,9 @@ public class Functions {
         obj.put("match", mr.group());
 
         List groups = new ArrayList<>();
-        for (int i=0; i<=mr.groupCount(); i++)
+        // Collect the capture groups only, like $match does.
+        // Group 0 is the whole match, which is reported in "match".
+        for (int i=1; i<=mr.groupCount(); i++)
             groups.add(mr.group(i));
 
         obj.put("groups", groups);
