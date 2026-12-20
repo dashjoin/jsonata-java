@@ -1853,14 +1853,33 @@ public class Jsonata {
      }
 
     private static Map regexClosure(Matcher matcher) {
-        if (matcher.find()) {
-            String group = matcher.group();
+        return regexClosure(matcher, 0);
+    }
+
+    /**
+     * Returns the next match starting at fromIndex, in the format of jsonata-js evaluateRegex:
+     * match, start, end, groups (capture groups only) and next
+     */
+    private static Map regexClosure(Matcher matcher, int fromIndex) {
+        if (matcher.find(fromIndex)) {
+            int end = matcher.end();
+            List<String> groups = new ArrayList<>();
+            for (int g = 1; g <= matcher.groupCount(); g++)
+                groups.add(matcher.group(g));
             return Map.of(
-                    "match", group,
+                    "match", matcher.group(),
                     "start", matcher.start(),
-                    "end", matcher.end(),
-                    "groups", List.of(group),
-                    "next", (Fn0<Map>) () -> regexClosure(matcher)
+                    "end", end,
+                    "groups", groups,
+                    "next", (Fn0<Map>) () -> {
+                        if (end >= matcher.regionEnd())
+                            return null;
+                        Map next = regexClosure(matcher, end);
+                        if (next != null && "".equals(next.get("match")))
+                            // matches zero length string; this will never progress
+                            throw new JException("D1004", -1, matcher.pattern().pattern());
+                        return next;
+                    }
             );
         } else {
             return null;

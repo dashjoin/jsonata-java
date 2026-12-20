@@ -35,7 +35,7 @@ public class RegexTest {
         Assertions.assertEquals("l", evaluate.get("match"));
         Assertions.assertEquals(2, evaluate.get("start"));
         Assertions.assertEquals(3, evaluate.get("end"));
-        Assertions.assertEquals(List.of("l"), evaluate.get("groups"));
+        Assertions.assertEquals(List.of(), evaluate.get("groups"));
         Assertions.assertInstanceOf(Jsonata.Fn0.class, evaluate.get("next"));
     }
 
@@ -51,7 +51,7 @@ public class RegexTest {
         Assertions.assertEquals("l", evaluate.get("match"));
         Assertions.assertEquals(3, evaluate.get("start"));
         Assertions.assertEquals(4, evaluate.get("end"));
-        Assertions.assertEquals(List.of("l"), evaluate.get("groups"));
+        Assertions.assertEquals(List.of(), evaluate.get("groups"));
         Assertions.assertInstanceOf(Jsonata.Fn0.class, evaluate.get("next"));
     }
 
@@ -86,5 +86,31 @@ public class RegexTest {
                 Jsonata.jsonata("$string($match('John Doe', /(\\w+)\\s+(\\w+)/)[0].groups)").evaluate(null),
                 Jsonata.jsonata("$replace('John Doe', /(\\w+)\\s+(\\w+)/, "
                         + "function($m) { $string($m.groups) })").evaluate(null));
+    }
+
+    /**
+     * https://github.com/dashjoin/jsonata-java/issues/146
+     * A regex called as a function reports only the capture groups in "groups".
+     */
+    @Test
+    public void testRegexFunctionGroups() {
+        Assertions.assertEquals(List.of("John", "Smith"), Jsonata.jsonata(
+                "('John Smith' ~> /(\\w+)\\s(\\w+)/).groups").evaluate(null));
+        Assertions.assertEquals(List.of("b", "2"), Jsonata.jsonata(
+                "('a1 b2' ~> /([a-z])(\\d)/).next().groups").evaluate(null));
+        Assertions.assertNull(Jsonata.jsonata("('a1' ~> /([a-z])(\\d)/).next()").evaluate(null));
+    }
+
+    /**
+     * https://github.com/dashjoin/jsonata-java/issues/146
+     * Like jsonata-js, next() throws D1004 when the regex matches a zero length string.
+     */
+    @Test
+    public void testRegexFunctionZeroLengthMatch() {
+        Map<String, Object> first = (Map<String, Object>) Jsonata.jsonata("'abc' ~> /x*/").evaluate(null);
+        Assertions.assertEquals("", first.get("match"));
+        JException ex = Assertions.assertThrows(JException.class,
+                () -> Jsonata.jsonata("('abc' ~> /x*/).next()").evaluate(null));
+        Assertions.assertEquals("D1004", ex.getError());
     }
 }
