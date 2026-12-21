@@ -319,7 +319,8 @@ public class Jsonata {
 
             // if the first step is an explicit array constructor, then just evaluate that (i.e. don"t iterate over a context array)
             if(ii == 0 && step.consarray) {
-                resultSequence = (List)/* await */ evaluate(step, inputSequence, environment);
+                // with an index (e.g. [...][-1]) the constructor can return a single item, not a list
+                resultSequence = /* await */ evaluate(step, inputSequence, environment);
             } else {
                 if(isTupleStream) {
                     tupleBindings = (List)/* await */ evaluateTupleStep(step, (List)inputSequence, (List)tupleBindings, environment);
@@ -328,12 +329,15 @@ public class Jsonata {
                 }
             }
 
-            if (!isTupleStream && (resultSequence == null || ((List)resultSequence).size() == 0)) {
+            if (!isTupleStream && (resultSequence == null
+                || (resultSequence instanceof List && ((List)resultSequence).size() == 0))) {
                 break;
             }
 
             if(step.focus == null) {
-                    inputSequence = (List)resultSequence;
+                    // like jsonata-js, a further step finds nothing in a single (non-list) item
+                    inputSequence = resultSequence instanceof List ? (List)resultSequence
+                        : environment.base.createSequence();
             }
 
         }
@@ -354,7 +358,9 @@ public class Jsonata {
 
             // If we only got an ArrayList, convert it so we can set the keepSingleton flag
             if (!(resultSequence instanceof JList))
-                resultSequence = new JList<>((List)resultSequence);
+                resultSequence = resultSequence != null && !(resultSequence instanceof List)
+                    ? environment.base.createSequence(resultSequence)
+                    : new JList<>((List)resultSequence);
 
             // if the array is explicitly constructed in the expression and marked to promote singleton sequences to array
             if((resultSequence instanceof JList) && ((JList)resultSequence).cons && !((JList)resultSequence).sequence) {
