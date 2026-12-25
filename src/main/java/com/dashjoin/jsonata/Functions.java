@@ -725,20 +725,28 @@ public class Functions {
     }
 
     /**
+     * Converts a non-negative limit to the maximum number of items to process.
+     * Rounds up, which is equivalent to looping while count < limit.
+     */
+    static int limitToCount(Number limit) {
+        return (int) Math.ceil(limit.doubleValue());
+    }
+
+    /**
      * Match a string with a regex returning an array of object containing details of each match
      * @param {String} str - string
      * @param {String} regex - the regex applied to the string
-     * @param {Integer} [limit] - max number of matches to return
+     * @param {Number} [limit] - max number of matches to return (a fraction is rounded up)
      * @returns {Array} The array of match objects
      */
-    public static List<Map> match(String str, Pattern regex, Integer limit) {
+    public static List<Map> match(String str, Pattern regex, Number limit) {
         // undefined inputs always return undefined
         if (str == null) {
             return null;
         }
 
         // limit, if specified, must be a non-negative number
-        if (limit!=null && limit < 0) {
+        if (limit!=null && limit.doubleValue() < 0) {
             throw new JException("D3040", -1, limit
             );
         }
@@ -747,7 +755,7 @@ public class Functions {
         var matches = evaluateMatcher(regex, str);
         int max = Integer.MAX_VALUE;
         if (limit!=null)
-            max = limit;
+            max = limitToCount(limit);
 
         for (int i=0; i < matches.size() && i < max; i++) {
             Map m = new LinkedHashMap<>();
@@ -908,7 +916,7 @@ public class Functions {
         return r;
     }
 
-    public static String replace(String str, Object pattern, Object replacement, Integer limit) {
+    public static String replace(String str, Object pattern, Object replacement, Number limit) {
         if (str == null || pattern == null) {
             return null;
         }
@@ -923,15 +931,22 @@ public class Functions {
           }
         } else {
           
-          if (limit<0)
+          if (limit.doubleValue()<0)
             throw new JException("Fourth argument of replace function must evaluate to a positive number", 0);
           
-          for (int i=0; i<limit; i++)
+          int max = limitToCount(limit);
+          for (int i=0; i<max; i++) {
+            String next;
             if (pattern instanceof String) {
-                str = str.replaceFirst((String)pattern, (String)replacement);
+                next = str.replaceFirst((String)pattern, (String)replacement);
             } else {
-                str = safeReplaceFirst(str, (Pattern)pattern, (String)replacement);
+                next = safeReplaceFirst(str, (Pattern)pattern, (String)replacement);
             }
+            // nothing changed, so further iterations would not change anything either
+            if (str.equals(next))
+                break;
+            str = next;
+          }
           return str;
         }
     }
@@ -1124,19 +1139,24 @@ public class Functions {
         if (str==null || pattern==null)
             return null;
 
-        if (limit!=null && limit.intValue()<0)
+        if (limit!=null && limit.doubleValue()<0)
             throw new JException("D3020", -1, str);
 
+        // Like jsonata-js: a string separator truncates a fractional limit
+        // (String.prototype.split), a regex rounds it up (count < limit)
+        int max = Integer.MAX_VALUE;
+        if (limit!=null)
+            max = pattern instanceof String ? (int)limit.doubleValue() : limitToCount(limit);
+
         List<String> result = new ArrayList<>();
-        if (limit!=null && limit.intValue()==0)
+        if (max==0)
             return result;
 
         if (pattern instanceof String) {
             String sep = (String)pattern;
             if (sep.isEmpty()) {
                 // $split("str", ""): Split string into characters
-                int l = limit!=null ? limit.intValue() : Integer.MAX_VALUE;
-                for (int i=0; i<str.length() && i<l; i++) {
+                for (int i=0; i<str.length() && i<max; i++) {
                     result.add( ""+str.charAt(i) );
                 }
             } else {
@@ -1146,8 +1166,8 @@ public class Functions {
         } else {
             result = Arrays.asList( ((Pattern)pattern).split(str, -1) );
         }
-        if (limit!=null && limit.intValue()<result.size()) {
-            result = result.subList(0, limit.intValue());
+        if (max<result.size()) {
+            result = result.subList(0, max);
         }
         return result;
     }

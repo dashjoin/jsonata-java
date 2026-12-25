@@ -127,4 +127,46 @@ public class RegexTest {
         Assertions.assertEquals(List.of(0, 2, 4), Jsonata.jsonata("$match('ababab', /ab/, 5).index").evaluate(null));
         Assertions.assertEquals(List.of(0, 2, 4), Jsonata.jsonata("$match('ababab', /ab/).index").evaluate(null));
     }
+
+    /**
+     * A fractional limit is rounded up as in jsonata-js, which loops while count < limit.
+     * Only $split with a string separator truncates it.
+     */
+    @Test
+    public void testFractionalLimit() {
+        Assertions.assertEquals(0, Jsonata.jsonata("$match('ababab', /ab/, 0.5).index").evaluate(null));
+        Assertions.assertEquals(List.of(0, 2), Jsonata.jsonata("$match('ababab', /ab/, 1.5).index").evaluate(null));
+
+        Assertions.assertEquals("xabab", Jsonata.jsonata("$replace('ababab', /ab/, 'x', 0.5)").evaluate(null));
+        Assertions.assertEquals("xxab", Jsonata.jsonata("$replace('ababab', /ab/, 'x', 1.5)").evaluate(null));
+        Assertions.assertEquals("xxab", Jsonata.jsonata("$replace('ababab', 'ab', 'x', 1.5)").evaluate(null));
+
+        Assertions.assertEquals(List.of("a"), Jsonata.jsonata("$split('a,b,c', /,/, 0.5)").evaluate(null));
+        Assertions.assertEquals(List.of("a", "b"), Jsonata.jsonata("$split('a,b,c', /,/, 1.5)").evaluate(null));
+        Assertions.assertEquals(List.of(), Jsonata.jsonata("$split('a,b,c', ',', 0.5)").evaluate(null));
+        Assertions.assertEquals(List.of("a"), Jsonata.jsonata("$split('a,b,c', ',', 1.5)").evaluate(null));
+        Assertions.assertEquals(List.of("a"), Jsonata.jsonata("$split('abc', '', 1.5)").evaluate(null));
+    }
+
+    @Test
+    public void testNegativeFractionalLimit() {
+        Assertions.assertEquals("D3040", Assertions.assertThrows(JException.class,
+                () -> Jsonata.jsonata("$match('ababab', /ab/, -0.5)").evaluate(null)).getError());
+        Assertions.assertEquals("D3020", Assertions.assertThrows(JException.class,
+                () -> Jsonata.jsonata("$split('a,b,c', /,/, -0.5)").evaluate(null)).getError());
+        Assertions.assertEquals("D3020", Assertions.assertThrows(JException.class,
+                () -> Jsonata.jsonata("$split('a,b,c', ',', -0.5)").evaluate(null)).getError());
+        Assertions.assertThrows(JException.class,
+                () -> Jsonata.jsonata("$replace('ababab', /ab/, 'x', -0.5)").evaluate(null));
+    }
+
+    /**
+     * A limit above the integer range must neither fail nor loop limit times
+     */
+    @Test
+    public void testLargeLimit() {
+        Assertions.assertEquals(List.of(0, 2, 4), Jsonata.jsonata("$match('ababab', /ab/, 10000000000).index").evaluate(null));
+        Assertions.assertEquals("xxx", Jsonata.jsonata("$replace('ababab', /ab/, 'x', 10000000000)").evaluate(null));
+        Assertions.assertEquals(List.of("a", "b", "c"), Jsonata.jsonata("$split('a,b,c', /,/, 10000000000)").evaluate(null));
+    }
 }
