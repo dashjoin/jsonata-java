@@ -5,6 +5,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import com.dashjoin.jsonata.Jsonata.Fn3;
+import com.dashjoin.jsonata.Jsonata.FnVarArgs;
 import com.dashjoin.jsonata.Jsonata.JFunction;
 import com.dashjoin.jsonata.Jsonata.JFunctionCallable;
 
@@ -84,5 +86,71 @@ public class CustomFunctionTest {
         Assertions.assertThrowsExactly(JException.class, () -> expression.evaluate(null));
     Assertions.assertEquals("T0410", ex.getError());
     Assertions.assertEquals("append", ex.getExpected());
+  }
+
+  /**
+   * Java lambdas on both sides of the ~> operator
+   */
+  @Test
+  public void testLambdaApply() {
+    Assertions.assertEquals("<a>", evalWithLambdas("'a' ~> $f"));
+    Assertions.assertEquals("<A>", evalWithLambdas("'a' ~> $uppercase ~> $f"));
+    Assertions.assertEquals("<<a>>", evalWithLambdas("'a' ~> $f ~> $f"));
+    // undefined and null are passed on
+    Assertions.assertEquals("<null>", evalWithLambdas("missing ~> $f"));
+    Assertions.assertEquals("<null>", evalWithLambdas("null ~> $f"));
+    // missing arguments are null
+    Assertions.assertEquals("anull", evalWithLambdas("'a' ~> $g"));
+    // invocation and partial application
+    Assertions.assertEquals("ab", evalWithLambdas("'a' ~> $g('b')"));
+    Assertions.assertEquals("ba", evalWithLambdas("'a' ~> $g('b', ?)"));
+  }
+
+  /**
+   * f ~> g creates a new function
+   */
+  @Test
+  public void testLambdaChain() {
+    Assertions.assertEquals("<A>", evalWithLambdas("($h := $uppercase ~> $f; $h('a'))"));
+    Assertions.assertEquals("<A>", evalWithLambdas("($h := $f ~> $uppercase; $h('a'))"));
+    Assertions.assertEquals("<<a>>", evalWithLambdas("($h := $f ~> $f; $h('a'))"));
+    Assertions.assertEquals("<a!>", evalWithLambdas("($h := function($x){$x & '!'} ~> $f; $h('a'))"));
+    Assertions.assertEquals(List.of("<A>", "<B>"), evalWithLambdas("$map(['a','b'], $uppercase ~> $f)"));
+  }
+
+  /**
+   * lambdas with more than two or any number of parameters
+   */
+  @Test
+  public void testLambdaManyParameters() {
+    Fn3<Object, Object, Object, Object> f3 = (a, b, c) -> "" + a + b + c;
+    FnVarArgs<Object> count = args -> args.size();
+    Map<String, Object> expected = Map.of(
+        "$f3(1,2,3)", "123",
+        "$f3(1)", "1nullnull",
+        "1 ~> $f3(2,3)", "123",
+        "1 ~> $f3", "1nullnull",
+        "$count(1,2,3)", 3,
+        "1 ~> $count", 1);
+    for (var e : expected.entrySet()) {
+      var expression = Jsonata.jsonata(e.getKey());
+      var env = expression.createFrame();
+      env.bind("f3", f3);
+      env.bind("count", count);
+      Assertions.assertEquals(e.getValue(), expression.evaluate(null, env), e.getKey());
+    }
+  }
+
+  @Test
+  public void testApplyNonFunction() {
+    JException ex = Assertions.assertThrowsExactly(JException.class, () -> evalWithLambdas("'a' ~> 1"));
+    Assertions.assertEquals("T2006", ex.getError());
+  }
+
+  private static Object evalWithLambdas(String expr) {
+    var expression = Jsonata.jsonata(expr);
+    expression.registerFunction("f", (Object a) -> "<" + a + ">");
+    expression.registerFunction("g", (Object a, Object b) -> "" + a + b);
+    return expression.evaluate(null);
   }
 }

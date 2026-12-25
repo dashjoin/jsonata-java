@@ -1612,7 +1612,7 @@ public class Jsonata {
     }
 
     boolean isFunctionLike(Object o) {
-        return Utils.isFunction(o) || Functions.isLambda(o) || (o instanceof Pattern);
+        return Utils.isFunction(o) || Functions.isLambda(o) || (o instanceof JLambda) || (o instanceof Pattern);
     }
      
     final static ThreadLocal<Jsonata> current = new ThreadLocal<>();
@@ -1824,6 +1824,12 @@ public class Jsonata {
                     result = ((Fn1)proc).apply(_args.size() <= 0 ? null : _args.get(0));
                 } else if (proc instanceof Fn2) {
                     result = ((Fn2)proc).apply(_args.size() <= 0 ? null : _args.get(0), _args.size() <= 1 ? null :_args.get(1));
+                } else {
+                    // Fn3 to Fn8 and FnVarArgs, missing arguments are null
+                    _args = new ArrayList<>(_args);
+                    while (_args.size() < ((JLambda)proc).getNumberOfArgs())
+                        _args.add(null);
+                    result = new JFunction((JLambda)proc, null).call(input, _args);
                 }
                 result = Utils.convertToNullValues(result);
              } else if (proc instanceof Pattern) {
