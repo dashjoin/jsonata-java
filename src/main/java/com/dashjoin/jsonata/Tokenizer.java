@@ -189,7 +189,7 @@ static HashMap<String, String> escapes = new HashMap<String, String>() {{
         if (position >= length) return null;
         char currentChar = path.charAt(position);
         // skip whitespace
-        while (position < length && " \t\n\r".indexOf(currentChar) > -1) { // Uli: removed \v as Java doesn't support it
+        while (position < length && " \t\n\r\013".indexOf(currentChar) > -1) { // \013 is \v, which Java doesn't support
             position++;
             if (position >= length) return null; // Uli: JS relies on charAt returns null
             currentChar = path.charAt(position);
@@ -339,7 +339,7 @@ static HashMap<String, String> escapes = new HashMap<String, String>() {{
             //if (i>=length) return null; // Uli: JS relies on charAt returns null
 
             ch = i<length ? path.charAt(i) : 0;
-            if (i == length || " \t\n\r".indexOf(ch) > -1 || operators.containsKey(""+ch)) { // Uli: removed \v
+            if (i == length || " \t\n\r\013".indexOf(ch) > -1 || operators.containsKey(""+ch)) { // \013 is \v
                 if (path.charAt(position) == '$') {
                     // variable reference
                     String _name = path.substring(position + 1, i);

@@ -45,6 +45,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -199,8 +200,13 @@ public class Functions {
 
         if (arg instanceof Double) {
           double d = ((Double)arg).doubleValue();
-          if (d % 1 == 0 && Long.MIN_VALUE < d && d <= Long.MAX_VALUE) {
+          if (d % 1 == 0 && Math.abs(d) < 1L << 53) {
               b.append(Math.round(d)); return;
+          }
+          if (d % 1 == 0) {
+              // large whole numbers: not rounded, JS uses the exponent from 1e21
+              BigDecimal bd = new BigDecimal(Double.toString(d)).stripTrailingZeros();
+              b.append(Math.abs(d) < 1e21 ? bd.toPlainString() : bd.toString().replace("E+", "e+")); return;
           }
             
           // TODO: this really should be in the jackson serializer
@@ -509,7 +515,7 @@ public class Functions {
             return null;
         }
 
-        return str.toLowerCase();
+        return str.toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -523,7 +529,7 @@ public class Functions {
             return null;
         }
 
-        return str.toUpperCase();
+        return str.toUpperCase(Locale.ROOT);
     }
 
     /**
@@ -1407,8 +1413,8 @@ public class Functions {
             return null;
         }
 
-        return arg instanceof Double ?
-            Math.abs(arg.doubleValue()) : Math.abs(arg.longValue());
+        return arg instanceof Integer || arg instanceof Long ?
+            Math.abs(arg.longValue()) : Math.abs(arg.doubleValue());
     }
 
     /**
@@ -2126,13 +2132,13 @@ public class Functions {
         }
         List arr = (List)_arr;
 
-        var results = (arr instanceof JList/*sequence*/) ? createSequence() : new ArrayList<>();
+        var results = Utils.isSequence(arr) ? createSequence() : new ArrayList<>();
 
-        // Create distinct list of elements by adding all to a set,
-        // and then adding the set to the result
-        var set = new LinkedHashSet(arr.size());
-        set.addAll(arr);
-        results.addAll(set);
+        // Add the elements whose key was not in the set yet
+        var set = new HashSet<Object>();
+        for (Object value : arr)
+            if (set.add(Utils.toKey(value)))
+                results.add(value);
 
         return results;
     }
@@ -2397,7 +2403,10 @@ public class Functions {
         if (value == null) {
             return null;
         }
-        return DateTimeUtils.formatInteger(value.longValue(), picture);
+        long l = value.longValue();
+        if (value.doubleValue() < l)
+            l--; // round down (Math.floor), longValue truncates
+        return DateTimeUtils.formatInteger(l, picture);
     }
 
     /**
@@ -2423,28 +2432,33 @@ public class Functions {
         if (picture != null) {
           if (picture.equals("#"))
             throw new ParseException("Formatting or parsing an integer as a sequence starting with \"#\" is not supported by this implementation", 0);
-          if (picture.endsWith(";o"))
+          boolean ordinal = picture.endsWith(";o");
+          if (ordinal)
             picture = picture.substring(0, picture.length()-2);
           if (picture.equals("a"))
             return DateTimeUtils.lettersToDecimal(value, 'a');
           if (picture.equals("A"))
             return DateTimeUtils.lettersToDecimal(value, 'A');
           if (picture.equals("i"))
-            return DateTimeUtils.romanToDecimal(value.toUpperCase());
+            return DateTimeUtils.romanToDecimal(value.toUpperCase(Locale.ROOT));
           if (picture.equals("I"))
             return DateTimeUtils.romanToDecimal(value);
           if (picture.equals("w"))
             return DateTimeUtils.wordsToLong(value);
           if (picture.equals("W") || picture.equals("wW") || picture.equals("Ww"))
-            return DateTimeUtils.wordsToLong(value.toLowerCase());
+            return DateTimeUtils.wordsToLong(value.toLowerCase(Locale.ROOT));
           if (picture.indexOf(':') >= 0) {
             value = value.replace(':', ',');
             picture = picture.replace(':', ',');
           }
+          if (ordinal && value.length() >= 2)
+            value = value.substring(0, value.length()-2); // strip off the suffix
+          picture = picture.replaceAll("[1-9]", "0"); // DecimalFormat only knows 0 as a digit
         }
         
         try {
             DecimalFormat formatter = picture != null ? new DecimalFormat(picture, new DecimalFormatSymbols(Locale.US)) : new DecimalFormat();
+            formatter.setParseIntegerOnly(true);
             return formatter.parse(value);
         } catch (IllegalArgumentException ill) {
             throw new ParseException("Formatting or parsing an integer as a sequence starting with \""+ picture +"\" is not supported by this implementation", 0);

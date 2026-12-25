@@ -53,6 +53,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.Stack;
@@ -133,19 +134,19 @@ public class DateTimeUtils implements Serializable {
     private static Map<String, Integer> wordValues = new HashMap<>();
     static {
         for (int i = 0; i < few.length; i++) {
-            wordValues.put(few[i].toLowerCase(), i);
+            wordValues.put(few[i].toLowerCase(Locale.ROOT), i);
         }
         for (int i = 0; i < ordinals.length; i++) {
-            wordValues.put(ordinals[i].toLowerCase(), i);
+            wordValues.put(ordinals[i].toLowerCase(Locale.ROOT), i);
         }
         for (int i = 0; i < decades.length; i++) {
-            String lword = decades[i].toLowerCase();
+            String lword = decades[i].toLowerCase(Locale.ROOT);
             wordValues.put(lword, (i + 2) * 10);
             wordValues.put(lword.substring(0, lword.length() - 1) + "ieth", wordValues.get(lword));
         }
         wordValues.put("hundreth", 100);
         for (int i = 0; i < magnitudes.length; i++) {
-            String lword = magnitudes[i].toLowerCase();
+            String lword = magnitudes[i].toLowerCase(Locale.ROOT);
             int val = (int) Math.pow(10, (i + 1) * 3);
             wordValues.put(lword, val);
             wordValues.put(lword + "th", val);
@@ -155,20 +156,20 @@ public class DateTimeUtils implements Serializable {
     private static Map<String, Long> wordValuesLong = new HashMap<>();
     static {
         for (int i = 0; i < few.length; i++) {
-          wordValuesLong.put(few[i].toLowerCase(), (long)i);
+          wordValuesLong.put(few[i].toLowerCase(Locale.ROOT), (long)i);
         }
         for (int i = 0; i < ordinals.length; i++) {
-          wordValuesLong.put(ordinals[i].toLowerCase(), (long)i);
+          wordValuesLong.put(ordinals[i].toLowerCase(Locale.ROOT), (long)i);
         }
         for (int i = 0; i < decades.length; i++) {
-            String lword = decades[i].toLowerCase();
+            String lword = decades[i].toLowerCase(Locale.ROOT);
             wordValuesLong.put(lword, (long)(i + 2) * 10);
             wordValuesLong.put(lword.substring(0, lword.length() - 1) + "ieth", wordValuesLong.get(lword));
         }
         wordValuesLong.put("hundredth", (long)100);
         wordValuesLong.put("hundreth", (long)100);
         for (int i = 0; i < magnitudes.length; i++) {
-            String lword = magnitudes[i].toLowerCase();
+            String lword = magnitudes[i].toLowerCase(Locale.ROOT);
             long val = (long) Math.pow(10, (i + 1) * 3);
             wordValuesLong.put(lword, val);
             wordValuesLong.put(lword + "th", val);
@@ -299,7 +300,7 @@ public class DateTimeUtils implements Serializable {
         return decimal;
     }
 
-    private static String decimalToLetters(int value, String aChar) {
+    private static String decimalToLetters(long value, String aChar) {
         Vector<String> letters = new Vector<>();
         char aCode = aChar.charAt(0);
         while (value > 0) {
@@ -378,20 +379,20 @@ public class DateTimeUtils implements Serializable {
         value = Math.abs(value);
         switch (format.primary) {
             case LETTERS:
-                formattedInteger = decimalToLetters((int)value, format.case_type == tcase.UPPER ? "A" : "a");
+                formattedInteger = decimalToLetters(value, format.case_type == tcase.UPPER ? "A" : "a");
                 break;
             case ROMAN:
                 formattedInteger = decimalToRoman((int)value);
                 if (format.case_type == tcase.UPPER) {
-                    formattedInteger = formattedInteger.toUpperCase();
+                    formattedInteger = formattedInteger.toUpperCase(Locale.ROOT);
                 }
                 break;
             case WORDS:
                 formattedInteger = numberToWords(value, format.ordinal);
                 if (format.case_type == tcase.UPPER) {
-                    formattedInteger = formattedInteger.toUpperCase();
+                    formattedInteger = formattedInteger.toUpperCase(Locale.ROOT);
                 } else if (format.case_type == tcase.LOWER) {
-                    formattedInteger = formattedInteger.toLowerCase();
+                    formattedInteger = formattedInteger.toLowerCase(Locale.ROOT);
                 }
                 break;
             case DECIMAL:
@@ -818,9 +819,9 @@ public class DateTimeUtils implements Serializable {
                     throw new RuntimeException(String.format(Constants.ERR_MSG_INVALID_NAME_MODIFIER, markerSpec.component));
                 }
                 if (markerSpec.names == tcase.UPPER) {
-                    componentValue = componentValue.toUpperCase();
+                    componentValue = componentValue.toUpperCase(Locale.ROOT);
                 } else if (markerSpec.names == tcase.LOWER) {
-                    componentValue = componentValue.toLowerCase();
+                    componentValue = componentValue.toLowerCase(Locale.ROOT);
                 }
                 if (markerSpec.width != null && markerSpec.width.getRight() != null && componentValue.length() > markerSpec.width.getRight()) {
                     componentValue = componentValue.substring(0, markerSpec.width.getRight());
@@ -861,7 +862,7 @@ public class DateTimeUtils implements Serializable {
             // Formatting P for am/pm
             // getDateTimeFragment() always returns am/pm lower case so check for UPPER here
             if (markerSpec.names == tcase.UPPER) {
-                componentValue = componentValue.toUpperCase();
+                componentValue = componentValue.toUpperCase(Locale.ROOT);
             }
         }
         return componentValue;
@@ -1175,7 +1176,7 @@ public class DateTimeUtils implements Serializable {
                 matcher = new MatcherPart(regex) {
 
                     public int parse(String value) {
-                        return romanToDecimal(isUpper ? value : value.toUpperCase());
+                        return romanToDecimal(isUpper ? value : value.toUpperCase(Locale.ROOT));
                     }
                 };
                 break;
@@ -1189,7 +1190,7 @@ public class DateTimeUtils implements Serializable {
                 matcher = new MatcherPart(regex) {
 
                     public int parse(String value) {
-                        return wordsToNumber(value.toLowerCase());
+                        return wordsToNumber(value.toLowerCase(Locale.ROOT));
                     }
                 };
                 break;

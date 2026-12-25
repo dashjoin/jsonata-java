@@ -554,13 +554,13 @@ public class Jsonata {
             input = environment.base.createSequence(input == null ? Utils.NONE : input);
         }
         if (predicate.type.equals("number")) {
-            var index = ((Number)predicate.value).intValue();  // round it down - was Math.floor
+            var index = Math.floor(((Number)predicate.value).doubleValue());  // round it down
             if (index < 0) {
                 // count in from end of array
                 index = ((List)input).size() + index;
             }
             if (0<=index && index<((List)input).size()) {
-                var item = ((List)input).get(index);
+                var item = ((List)input).get((int)index);
                 // Preserve JSON null at this index (vs. out-of-bounds, which is undefined)
                 if (item == null) {
                     item = NULL_VALUE;
@@ -587,7 +587,7 @@ public class Jsonata {
                 if (Utils.isArrayOfNumbers(res)) {
                 for (Object ires : ((List)res)) {
                         // round it down
-                        var ii = ((Number)ires).intValue(); // Math.floor(ires);
+                        var ii = Math.floor(((Number)ires).doubleValue());
                         if (ii < 0) {
                             // count in from end of array
                             ii = ((List)input).size() + ii;
@@ -930,20 +930,12 @@ public class Jsonata {
             return false;
         }
 
-        // JSON might come with integers,
-        // convert all to double...
-        // FIXME: semantically OK?
-        if (lhs instanceof Number)
-            lhs = ((Number)lhs).doubleValue();
-        if (rhs instanceof Number)
-            rhs = ((Number)rhs).doubleValue();
-
         switch (op) {
             case "=":
-                result = lhs.equals(rhs); // isDeepEqual(lhs, rhs);
+                result = Utils.isDeepEqual(lhs, rhs);
                 break;
             case "!=":
-                result = !lhs.equals(rhs); // !isDeepEqual(lhs, rhs);
+                result = !Utils.isDeepEqual(lhs, rhs);
                 break;
         }
         return result;
@@ -1038,8 +1030,9 @@ public class Jsonata {
         }
 
         for(var i = 0; i < ((List)rhs).size(); i++) {
-            Object tmp = evaluateEqualityExpression(lhs, ((List)rhs).get(i), "=");
-            if (Boolean.TRUE.equals(tmp)) {
+            Object item = ((List)rhs).get(i);
+            // JS uses ===, so maps and lists are only equal if they are the same object
+            if (lhs instanceof Map || lhs instanceof List ? lhs == item : Utils.isDeepEqual(lhs, item)) {
                 result = true;
                 break;
             }

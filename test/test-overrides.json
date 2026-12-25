@@ -131,11 +131,6 @@
             "reason": "Ignore formatDateTime cases + differences in Week 5 of Jan vs Week 0 of Feb"
         },
         { 
-            "name": "function-string/case006.json",
-            "alternateResult": "1e+20",
-            "reason": "toString precision should be 15, handled differently by Java Bigdecimal(..., new MathContext(15)"
-        },
-        { 
             "name": "matchers/case000.json",
             "ignoreError": true,
             "reason": "Custom matcher function not supported in Java regexp lib. OK because not much value seen"
