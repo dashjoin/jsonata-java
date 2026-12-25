@@ -156,6 +156,8 @@ Whenever a computation is done, the engine tries to "fit" the result into an int
 This [test case](https://github.com/dashjoin/jsonata-java/blob/main/src/test/java/com/dashjoin/jsonata/NumberTest.java)
 shows this behavior.
 
+`$sum` and `$average` compensate for floating point rounding errors, so the last digits can differ from jsonata-js: `$sum([0.1,0.2,0.3])` returns `0.6` instead of `0.6000000000000001`.
+
 ### Regular Expressions
 
 JSONata regex literals like `/ab+c/i` are compiled with `java.util.regex.Pattern`,
