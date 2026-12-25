@@ -822,7 +822,7 @@ public class DateTimeUtils implements Serializable {
                 } else if (markerSpec.names == tcase.LOWER) {
                     componentValue = componentValue.toLowerCase();
                 }
-                if (markerSpec.width != null && componentValue.length() > markerSpec.width.getRight()) {
+                if (markerSpec.width != null && markerSpec.width.getRight() != null && componentValue.length() > markerSpec.width.getRight()) {
                     componentValue = componentValue.substring(0, markerSpec.width.getRight());
                 }
             } else {

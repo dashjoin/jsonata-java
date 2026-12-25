@@ -60,6 +60,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import static com.dashjoin.jsonata.Jsonata.jsonata;
 import com.dashjoin.jsonata.Jsonata.JFunction;
+import com.dashjoin.jsonata.Jsonata.JLambda;
 import com.dashjoin.jsonata.Parser.Symbol;
 import com.dashjoin.jsonata.Utils.JList;
 import com.dashjoin.jsonata.json.Json;
@@ -361,7 +362,12 @@ public class Functions {
             return null;
         }
 
-        Integer start = _start!=null ? _start.intValue() : null;
+        // undefined start: like the reference, the whole string (nothing if a length is given)
+        if (_start == null) {
+            return _length == null ? str : "";
+        }
+
+        Integer start = _start.intValue();
         Integer length = _length!=null ? _length.intValue() : null;
 
         // not used: var strArray = stringToArray(str);
@@ -478,6 +484,10 @@ public class Functions {
         // undefined inputs always return undefined
         if (str == null) {
             return null;
+        }
+
+        if (chars == null) {
+            return str;
         }
 
         var pos = str.indexOf(chars);
@@ -1572,7 +1582,12 @@ public class Functions {
 
     public static int getFunctionArity(Object func) {
         if (func instanceof JFunction) {
-            return ((JFunction)func).signature.getMinNumberOfArgs();
+            JFunction fn = (JFunction)func;
+            return fn.signature != null ? fn.signature.getMinNumberOfArgs() : fn.getNumberOfArgs();
+        } else if (func instanceof JLambda) {
+            return ((JLambda)func).getNumberOfArgs();
+        } else if (func instanceof Pattern) {
+            return 1; // the string to match
         } else {
             // Lambda
             return ((Symbol)func).arguments.size();
@@ -1611,7 +1626,13 @@ public class Functions {
      */
     public static Object funcApply(Object func, List funcArgs) throws Throwable {
         Object res;
-        if (isLambda(func))
+        if (func instanceof JLambda) {
+            JLambda lambda = (JLambda)func;
+            List args = new ArrayList<>(funcArgs);
+            while (args.size() < lambda.getNumberOfArgs())
+                args.add(null);
+            res = lambda.getJFunctionCallable().call(null, args);
+        } else if (isLambda(func) || func instanceof Pattern)
             res = Jsonata.current.get().apply(func, funcArgs, null, Jsonata.current.get().environment);
         else
             res = ((JFunction)func).call(null, funcArgs);
@@ -2052,10 +2073,17 @@ public class Functions {
             else
               result.sort((Comparator)comp);
         } else {
-            result.sort(null);
+            result.sort(isMixedNumbers(result) ? (Comparator)Utils::compareTo : null);
         }
 
         return result;
+    }
+
+    /**
+     * Checks for numbers of different Java types (e.g. Integer and Double), which have no natural order
+     */
+    static boolean isMixedNumbers(List arr) {
+        return Utils.isArrayOfNumbers(arr) && arr.stream().map(Object::getClass).distinct().count() > 1;
     }
 
     /**

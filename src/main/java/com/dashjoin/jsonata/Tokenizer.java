@@ -178,6 +178,13 @@ static HashMap<String, String> escapes = new HashMap<String, String>() {{
         throw new JException("S0302", position);
     };
 
+    /**
+     * Like Javascript's charAt: no exception past the end (JS returns "", here 0)
+     */
+    char charAt(int index) {
+        return index < length ? path.charAt(index) : 0;
+    }
+
     Token next(boolean prefix) {
         if (position >= length) return null;
         char currentChar = path.charAt(position);
@@ -188,19 +195,19 @@ static HashMap<String, String> escapes = new HashMap<String, String>() {{
             currentChar = path.charAt(position);
         }
         // skip comments
-        if (currentChar == '/' && path.charAt(position + 1) == '*') {
+        if (currentChar == '/' && charAt(position + 1) == '*') {
             var commentStart = position;
             position += 2;
-            currentChar = path.charAt(position);
-            while (!(currentChar == '*' && path.charAt(position + 1) == '/')) {
-                currentChar = path.charAt(++position);
+            currentChar = charAt(position);
+            while (!(currentChar == '*' && charAt(position + 1) == '/')) {
+                currentChar = charAt(++position);
                 if (position >= length) {
                     // no closing tag
                     throw new JException("S0106", commentStart);
                 }
             }
             position += 2;
-            currentChar = path.charAt(position);
+            currentChar = charAt(position);
             return next(prefix); // need this to swallow any following whitespace
         }
         // test for regex

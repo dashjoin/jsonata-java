@@ -472,8 +472,12 @@ public class Jsonata {
                 result = environment.base.createSequence();
                 ((JList)result).tupleStream = true;
                 for(var ss = 0; ss < ((List)sorted).size(); ss++) {
-                    var tuple = Map.of("@", sorted.get(ss),
-                    expr.index, ss);
+                    // Java: Map.of allows neither null (no index variable) nor later changes by the stages
+                    Map tuple = new LinkedHashMap<>();
+                    tuple.put("@", sorted.get(ss));
+                    if (expr.index!=null) {
+                        tuple.put(expr.index, ss);
+                    }
                     result.add(tuple);
                 }
             }
@@ -1118,7 +1122,8 @@ public class Jsonata {
 
         // if the array is empty, add an undefined entry to enable literal JSON object to be generated
         if (input.isEmpty() && !reduce) {
-            input.add(null);
+            // Java: use a new list, the input might be immutable and belongs to the caller
+            input = environment.base.createSequence(null);
         }
 
         for(var itemIndex = 0; itemIndex < input.size(); itemIndex++) {
@@ -1266,7 +1271,7 @@ public class Jsonata {
                 size
             );
         }
-        if(environment.base.options!=null && size > environment.base.options.sequence) {
+        if(environment.base.options!=null && environment.base.options.sequence!=null && size > environment.base.options.sequence) {
             throw new JException("D2015",
                 -1,
                 size

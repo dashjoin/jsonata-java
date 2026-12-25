@@ -53,6 +53,7 @@ import javax.lang.model.type.NullType;
 
 import com.dashjoin.jsonata.Functions;
 import com.dashjoin.jsonata.JException;
+import com.dashjoin.jsonata.Jsonata.JLambda;
 import com.dashjoin.jsonata.Utils;
 
 /**
@@ -125,7 +126,7 @@ public class Signature implements Serializable {
             symbol = "m";
         } else {
             // first check to see if this is a function
-            if (Utils.isFunction(value) || Functions.isLambda(value) || (value instanceof Pattern)) { //} instanceof JFunction || value instanceof Function) {
+            if (Utils.isFunction(value) || Functions.isLambda(value) || (value instanceof Pattern) || (value instanceof JLambda)) { //} instanceof JFunction || value instanceof Function) {
                 symbol = "f";
             } else if (value instanceof String)
                 symbol = "s";
