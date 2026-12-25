@@ -8,8 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 
 import org.junit.jupiter.api.Test;
 
@@ -186,5 +188,31 @@ public class JsCompatibilityTest {
         while (t != ex && t.getCause() != null)
             t = t.getCause();
         assertEquals(ex, t);
+    }
+
+    @Test
+    public void sortWithMissingValues() {
+        // some items have no price: List.sort throws "Comparison method violates its general contract!"
+        Random random = new Random(1);
+        for (int run = 0; run < 50; run++) {
+            List<Object> orders = new ArrayList<>();
+            for (int i = 0; i < 100; i++)
+                orders.add(random.nextInt(5) == 0 ? Map.of("id", i) : Map.of("id", i, "price", random.nextInt(100)));
+            List<?> res = (List<?>)eval("$sort($,function($l,$r){$l.price > $r.price})", orders);
+            assertEquals(100, res.size());
+            assertEquals(new HashSet<>(orders), new HashSet<>(res));
+        }
+    }
+
+    @Test
+    public void sortOrderOfJs() {
+        // results of jsonata-js
+        String data = "[{'i':0,'p':5},{'i':1},{'i':2,'p':1},{'i':3,'p':4},{'i':4},{'i':5,'p':2}]";
+        assertEquals(Arrays.asList(3, 0, 1, 2, 4, 5), eval("$sort(" + data + ",function($l,$r){$l.p > $r.p}).i"));
+        // equal values: > is stable, >= is not
+        String equal = "[{'i':0,'p':1},{'i':1,'p':1},{'i':2,'p':0},{'i':3,'p':1}]";
+        assertEquals(Arrays.asList(2, 0, 1, 3), eval("$sort(" + equal + ",function($l,$r){$l.p > $r.p}).i"));
+        assertEquals(Arrays.asList(2, 3, 1, 0), eval("$sort(" + equal + ",function($l,$r){$l.p >= $r.p}).i"));
+        assertEquals(Arrays.asList(5, 4, 3, 2, 1), eval("$sort([1,2,3,4,5],function($l,$r){true})"));
     }
 }

@@ -2095,10 +2095,6 @@ public class Functions {
                 public int compare(Object o1, Object o2) {
                     try {
                         Boolean swap = toBoolean(funcApply(comparator, Arrays.asList(o1, o2)));
-                        // Symmetry/equality: if Jsonata comp(o1,o2)==comp(o2,o1) means Java o1==o2 (return 0)
-                        Boolean swapSym = toBoolean(funcApply(comparator, Arrays.asList(o2, o1)));
-                        if (swap != null && swap.equals(swapSym))
-                          return 0;
                         if (swap == null)
                           return 0;
                         if (swap)
@@ -2116,7 +2112,7 @@ public class Functions {
             if (comparator instanceof Comparator)
               result.sort((Comparator)comparator);
             else
-              result.sort((Comparator)comp);
+              result = mergeSort(result, comp); // List.sort may reject comp, e.g. if values are missing
         } else {
             try {
                 result.sort(isMixedNumbers(result) ? (Comparator)Utils::compareTo : null);
@@ -2126,6 +2122,23 @@ public class Functions {
         }
 
         return result;
+    }
+
+    /**
+     * The merge sort of jsonata-js, works with any comparator
+     */
+    static List mergeSort(List arr, Comparator comp) {
+        if (arr.size() <= 1)
+            return arr;
+        List left = mergeSort(arr.subList(0, arr.size() / 2), comp);
+        List right = mergeSort(arr.subList(arr.size() / 2, arr.size()), comp);
+        List merged = new ArrayList<>(arr.size());
+        int l = 0, r = 0;
+        while (l < left.size() && r < right.size())
+            merged.add(comp.compare(left.get(l), right.get(r)) > 0 ? right.get(r++) : left.get(l++));
+        merged.addAll(left.subList(l, left.size()));
+        merged.addAll(right.subList(r, right.size()));
+        return merged;
     }
 
     /**
