@@ -43,12 +43,12 @@ package com.dashjoin.jsonata.utils;
 
 import java.io.Serializable;
 import java.math.BigInteger;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneOffset;
 import java.time.temporal.IsoFields;
-import java.time.temporal.WeekFields;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -893,15 +893,14 @@ public class DateTimeUtils implements Serializable {
             case 'W': // week in year
                 componentValue = "" + date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
                 break;
-            case 'w': // week in month
-                componentValue = "" + date.get(WeekFields.ISO.weekOfMonth());
+            case 'w': // week in month: a week belongs to the month of its Thursday
+                componentValue = "" + ((date.with(DayOfWeek.THURSDAY).getDayOfMonth() - 1) / 7 + 1);
                 break;
-            case 'X':
-                //TODO work these out once others verified
-                componentValue = "" + date.getYear();
+            case 'X': // ISO week-numbering year
+                componentValue = "" + date.get(IsoFields.WEEK_BASED_YEAR);
                 break;
-            case 'x':
-                componentValue = "" + date.getMonthValue();
+            case 'x': // ISO week-numbering month
+                componentValue = "" + date.with(DayOfWeek.THURSDAY).getMonthValue();
                 break;
             case 'H': // hour in day (24 hours)
                 componentValue = "" + date.getHour();
