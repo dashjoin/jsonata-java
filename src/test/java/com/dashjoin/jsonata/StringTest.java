@@ -173,6 +173,51 @@ public class StringTest {
     Assertions.assertEquals("😀---", jsonata("$pad('😀', 4, '-')").evaluate(null));
   }
 
+  /**
+   * $encodeUrl works like encodeURI of JavaScript
+   */
+  @Test
+  public void encodeUrlTest() {
+    Jsonata expr = jsonata("$encodeUrl($)");
+    // without a query
+    Assertions.assertEquals("https://example.com/my%20report.pdf", expr.evaluate("https://example.com/my report.pdf"));
+    Assertions.assertEquals("/api/items/a%20b", expr.evaluate("/api/items/a b"));
+    // path, query and fragment
+    Assertions.assertEquals("https://example.com/search?q=hello%20world", expr.evaluate("https://example.com/search?q=hello world"));
+    Assertions.assertEquals("https://example.com/a%20b?q=1#part%202", expr.evaluate("https://example.com/a b?q=1#part 2"));
+    Assertions.assertEquals("https://example.com/items?$filter=name%20eq%20'x'", expr.evaluate("https://example.com/items?$filter=name eq 'x'"));
+    // the query is also a part of the host name
+    Assertions.assertEquals("https://example.com/?e", expr.evaluate("https://example.com/?e"));
+    // these characters stay as they are, all others are encoded
+    String same = "AZaz09;,/?:@&=+$-_.!~*'()#";
+    Assertions.assertEquals(same, expr.evaluate(same));
+    Assertions.assertEquals("%20%22%25%3C%3E%5B%5C%5D%5E%60%7B%7C%7D%C3%A9%F0%9F%98%80", expr.evaluate(" \"%<>[\\]^`{|}é😀"));
+  }
+
+  /**
+   * $decodeUrl works like decodeURI of JavaScript
+   */
+  @Test
+  public void decodeUrlTest() {
+    Jsonata expr = jsonata("$decodeUrl($)");
+    Assertions.assertEquals("https://example.com/a b?q=é", expr.evaluate("https://example.com/a%20b?q=%C3%A9"));
+    // a plus sign is no space
+    Assertions.assertEquals("https://example.com/?q=a+b", expr.evaluate("https://example.com/?q=a+b"));
+    // reserved characters stay encoded
+    Assertions.assertEquals("https://example.com/?q=a%26b c%3dd", expr.evaluate("https://example.com/?q=a%26b%20c%3dd"));
+    String same = "%3B%2C%2F%3F%3A%40%26%3D%2B%24%23";
+    Assertions.assertEquals(same, expr.evaluate(same));
+    Assertions.assertEquals("100% '%2F", expr.evaluate("100%25%20%27%252F"));
+  }
+
+  @Test
+  public void decodeUrlComponentTest() {
+    Jsonata expr = jsonata("$decodeUrlComponent($)");
+    Assertions.assertEquals("a+b", expr.evaluate("a+b"));
+    Assertions.assertEquals("a+b c&d", expr.evaluate("a%2Bb%20c%26d"));
+    Assertions.assertEquals("1 + 1 = 2", jsonata("$decodeUrlComponent($encodeUrlComponent($))").evaluate("1 + 1 = 2"));
+  }
+
   @Test
   public void testFieldnameWithSpecialChar() {
     Jsonata expr = jsonata("$ ~> |$|{}|");

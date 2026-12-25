@@ -23,7 +23,6 @@ import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
-import java.net.URL;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -1012,19 +1011,7 @@ public class Functions {
 
         Utils.checkUrl(str);
         
-        try {
-          // only encode query part: https://docs.jsonata.org/string-functions#encodeurl
-          URL url = new URL(str);
-          String query = url.getQuery();
-          if (query != null) {
-              int offset = str.indexOf(query);
-              String strResult = str.substring(0, offset);
-              return strResult + encodeURI(query);
-          }
-        } catch (Exception e) {
-          // ignore and return default
-        }
-        return  URLEncoder.encode(str, StandardCharsets.UTF_8);
+        return encodeURI(str);
     }
 
     static String encodeURI(String uri) {
@@ -1034,8 +1021,8 @@ public class Functions {
               // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/encodeURI
               // Not encoded: A-Z a-z 0-9 ; , / ? : @ & = + $ - _ . ! ~ * ' ( ) #
               result = URLEncoder.encode(uri, "UTF-8").replaceAll("\\+", "%20")
-                  .replaceAll("%20", " ").replaceAll("\\%21", "!")
-                  .replaceAll("\\%23", "#").replaceAll("\\%24", "$")
+                  .replaceAll("\\%21", "!")
+                  .replaceAll("\\%23", "#").replaceAll("\\%24", "\\$")
                   .replaceAll("\\%26", "&").replaceAll("\\%27", "'")
                   .replaceAll("\\%28", "(").replaceAll("\\%29", ")")
                   .replaceAll("\\%2A", "*").replaceAll("\\%2B", "+")
@@ -1063,7 +1050,7 @@ public class Functions {
             return null;
         }
 
-        return URLDecoder.decode(str, StandardCharsets.UTF_8);
+        return decodeURIComponent(str);
     }
 
     /**
@@ -1077,7 +1064,14 @@ public class Functions {
             return null;
         }
 
-        return URLDecoder.decode(str, StandardCharsets.UTF_8);
+        // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/decodeURI
+        // Escapes of the reserved characters ; , / ? : @ & = + $ # are kept
+        return decodeURIComponent(str.replaceAll("%(?=2[346BCFbcf]|3[ABDFabdf]|40)", "%25"));
+    }
+
+    static String decodeURIComponent(String str) {
+        // URLDecoder is made for form data and would turn + into a space
+        return URLDecoder.decode(str.replace("+", "%2B"), StandardCharsets.UTF_8);
     }
 
     public static List<String> split(String str, Object pattern, Number limit) {
