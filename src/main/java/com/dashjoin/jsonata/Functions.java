@@ -17,15 +17,17 @@
  */
 package com.dashjoin.jsonata;
 
+import java.io.ByteArrayOutputStream;
 import java.io.UnsupportedEncodingException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.MathContext;
 import java.math.RoundingMode;
-import java.net.URL;
-import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -44,6 +46,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -53,11 +56,13 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.Map.Entry;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import static com.dashjoin.jsonata.Jsonata.jsonata;
 import com.dashjoin.jsonata.Jsonata.JFunction;
+import com.dashjoin.jsonata.Jsonata.JLambda;
 import com.dashjoin.jsonata.Parser.Symbol;
 import com.dashjoin.jsonata.Utils.JList;
 import com.dashjoin.jsonata.json.Json;
@@ -196,8 +201,13 @@ public class Functions {
 
         if (arg instanceof Double) {
           double d = ((Double)arg).doubleValue();
-          if (d % 1 == 0 && Long.MIN_VALUE < d && d <= Long.MAX_VALUE) {
+          if (d % 1 == 0 && Math.abs(d) < 1L << 53) {
               b.append(Math.round(d)); return;
+          }
+          if (d % 1 == 0) {
+              // large whole numbers: not rounded, JS uses the exponent from 1e21
+              BigDecimal bd = new BigDecimal(Double.toString(d)).stripTrailingZeros();
+              b.append(Math.abs(d) < 1e21 ? bd.toPlainString() : bd.toString().replace("E+", "e+")); return;
           }
             
           // TODO: this really should be in the jackson serializer
@@ -359,7 +369,12 @@ public class Functions {
             return null;
         }
 
-        Integer start = _start!=null ? _start.intValue() : null;
+        // undefined start: like the reference, the whole string (nothing if a length is given)
+        if (_start == null) {
+            return _length == null ? str : "";
+        }
+
+        Integer start = _start.intValue();
         Integer length = _length!=null ? _length.intValue() : null;
 
         // not used: var strArray = stringToArray(str);
@@ -398,7 +413,7 @@ public class Functions {
         // below has to convert start and length for emojis and unicode
         int origLen = str.length();
 
-        String strData = Objects.requireNonNull(str).intern();
+        String strData = Objects.requireNonNull(str);
         int strLen = strData.codePointCount(0, strData.length());
         if (start >= strLen) {
             return "";
@@ -478,6 +493,10 @@ public class Functions {
             return null;
         }
 
+        if (chars == null) {
+            return str;
+        }
+
         var pos = str.indexOf(chars);
         if (pos > -1) {
             return str.substring(pos + chars.length());
@@ -497,7 +516,7 @@ public class Functions {
             return null;
         }
 
-        return str.toLowerCase();
+        return str.toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -511,7 +530,7 @@ public class Functions {
             return null;
         }
 
-        return str.toUpperCase();
+        return str.toUpperCase(Locale.ROOT);
     }
 
     /**
@@ -608,10 +627,10 @@ public class Functions {
             padStr = " ";
         }
 
-        String strData = Objects.requireNonNull(str).intern();
+        String strData = Objects.requireNonNull(str);
         int strLen = strData.codePointCount(0, strData.length());
 
-        String padData = Objects.requireNonNull(padStr).intern();
+        String padData = Objects.requireNonNull(padStr);
         int padLen = padData.codePointCount(0, padData.length());
 
         if (padLen == 0) {
@@ -637,10 +656,10 @@ public class Functions {
             padStr = " ";
         }
 
-        String strData = Objects.requireNonNull(str).intern();
+        String strData = Objects.requireNonNull(str);
         int strLen = strData.codePointCount(0, strData.length());
 
-        String padData = Objects.requireNonNull(padStr).intern();
+        String padData = Objects.requireNonNull(padStr);
         int padLen = padData.codePointCount(0, padData.length());
 
         if (padLen == 0) {
@@ -724,20 +743,28 @@ public class Functions {
     }
 
     /**
+     * Converts a non-negative limit to the maximum number of items to process.
+     * Rounds up, which is equivalent to looping while count < limit.
+     */
+    static int limitToCount(Number limit) {
+        return (int) Math.ceil(limit.doubleValue());
+    }
+
+    /**
      * Match a string with a regex returning an array of object containing details of each match
      * @param {String} str - string
      * @param {String} regex - the regex applied to the string
-     * @param {Integer} [limit] - max number of matches to return
+     * @param {Number} [limit] - max number of matches to return (a fraction is rounded up)
      * @returns {Array} The array of match objects
      */
-    public static List<Map> match(String str, Pattern regex, Integer limit) {
+    public static List<Map> match(String str, Pattern regex, Number limit) {
         // undefined inputs always return undefined
         if (str == null) {
             return null;
         }
 
         // limit, if specified, must be a non-negative number
-        if (limit!=null && limit < 0) {
+        if (limit!=null && limit.doubleValue() < 0) {
             throw new JException("D3040", -1, limit
             );
         }
@@ -746,9 +773,9 @@ public class Functions {
         var matches = evaluateMatcher(regex, str);
         int max = Integer.MAX_VALUE;
         if (limit!=null)
-            max = limit;
+            max = limitToCount(limit);
 
-        for (int i=0; i < matches.size(); i++) {
+        for (int i=0; i < matches.size() && i < max; i++) {
             Map m = new LinkedHashMap<>();
             RegexpMatch rm = matches.get(i);
             // Convert to JSON map:
@@ -756,8 +783,6 @@ public class Functions {
             m.put("index", rm.index);
             m.put("groups", rm.groups);
             result.add(m);
-            if (i>=max)
-                break;
         }
         return (List)result;
     }
@@ -782,55 +807,62 @@ public class Functions {
         return String.join(separator, strs);
     }
 
-    static String safeReplacement(String in) {
-        // In JSONata and in Java the $ in the replacement test usually starts the insertion of a capturing group
-        // In order to replace a simple $ in Java you have to escape the $ with "\$"
-        // in JSONata you do this with a '$$'
-        // "\$" followed any character besides '<' and and digit into $ + this character  
-        return in.replaceAll("\\$\\$", "\\\\\\$")
-            .replaceAll("([^\\\\]|^)\\$([^0-9^<])", "$1\\\\\\$$2")
-            .replaceAll("\\$$", "\\\\\\$"); // allow $ at end
+    /**
+     * Converts a JSONata replacement string to the syntax of Matcher.appendReplacement:
+     * $0 to $9 insert a group (nothing, if the group does not exist) and $$ is a literal $.
+     * Everything else is literal, including any other $ and backslashes.
+     */
+    static String safeReplacement(String in, int groupCount) {
+        StringBuilder sb = new StringBuilder();
+        for (int i=0; i<in.length(); i++) {
+            char c = in.charAt(i);
+            char next = i+1<in.length() ? in.charAt(i+1) : 0;
+            if (c=='$' && next>='0' && next<='9') {
+                // Java throws an exception for non-existing groups, so leave them out
+                if (next-'0' <= groupCount)
+                    sb.append(c).append(next);
+                i++;
+            } else if (c=='$') {
+                sb.append("\\$");
+                if (next=='$')
+                    i++;
+            } else if (c=='\\') {
+                sb.append("\\\\");
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     /**
-     * Safe replaceAll
-     * 
-     * In Java, non-existing groups cause an exception.
-     * Ignore these non-existing groups (replace with "")
+     * Like Matcher.replaceAll, but replaces at most max matches
+     */
+    static String replaceMatches(Matcher m, Function<MatchResult, String> replacer, int max) {
+        m.reset();
+        StringBuilder sb = new StringBuilder();
+        for (int i=0; i<max && m.find(); i++)
+            m.appendReplacement(sb, replacer.apply(m));
+        return m.appendTail(sb).toString();
+    }
+
+    /**
+     * Replaces at most max matches with a replacement string or function
      * 
      * @param s
      * @param pattern
      * @param replacement
+     * @param max - maximum number of matches to replace
      * @return
      */
-    static String safeReplaceAll(String s, Pattern pattern, Object _replacement) {
+    static String safeReplaceAll(String s, Pattern pattern, Object replacement, int max) {
 
-        if (!(_replacement instanceof String))
-            return safeReplaceAllFn(s, pattern, _replacement);
+        if (!(replacement instanceof String))
+            return safeReplaceAllFn(s, pattern, replacement, max);
 
-        String replacement = (String)_replacement;
-
-        replacement = safeReplacement(replacement);
         Matcher m = pattern.matcher(s);
-        String r = null;
-        for (int i=0; i<10; i++) {
-            try {
-                r = m.replaceAll(replacement);
-                break;
-            } catch (IndexOutOfBoundsException e) {
-                String msg = e.getMessage();
-
-                // Message we understand needs to be:
-                // No group X
-                if (!msg.contains("No group")) throw e;
-
-                // Adjust replacement to remove the non-existing group
-                String g = "" + msg.charAt(msg.length()-1);
-
-                replacement = replacement.replace("$"+g, "");
-            }
-        }
-        return r;
+        String r = safeReplacement((String)replacement, m.groupCount());
+        return replaceMatches(m, t -> r, max);
     }
 
     /**
@@ -843,7 +875,9 @@ public class Functions {
         obj.put("match", mr.group());
 
         List groups = new ArrayList<>();
-        for (int i=0; i<=mr.groupCount(); i++)
+        // Collect the capture groups only, like $match does.
+        // Group 0 is the whole match, which is reported in "match".
+        for (int i=1; i<=mr.groupCount(); i++)
             groups.add(mr.group(i));
 
         obj.put("groups", groups);
@@ -856,86 +890,62 @@ public class Functions {
      * @param s
      * @param pattern
      * @param fn
+     * @param max - maximum number of matches to replace
      * @return
      */
-    static String safeReplaceAllFn(String s, Pattern pattern, Object fn) {
+    static String safeReplaceAllFn(String s, Pattern pattern, Object fn, int max) {
         Matcher m = pattern.matcher(s);
         String r = null;
-        r = m.replaceAll(t -> { try {
+        r = replaceMatches(m, t -> { try {
             Object res = funcApply(fn, List.of(toJsonataMatch(t)));
             if (res instanceof String)
-                return (String)res;
+                return Matcher.quoteReplacement((String)res); // the result is literal text
             else
-                return null;
+                throw new JException("D3012", -1, res);
+        } catch (RuntimeException | Error e) {
+            throw e;
         } catch (Throwable e) {
-            e.printStackTrace();
+            throw new RuntimeException(e); // checked exceptions are not allowed here
         }
-        return null;
-        });
+        }, max);
         return r;
     }
 
     /**
-     * Safe replaceFirst
-     * 
-     * @param s
-     * @param pattern
-     * @param replacement
-     * @return
+     * Replaces at most max occurrences of the literal string pattern
      */
-    static String safeReplaceFirst(String s, Pattern pattern, String replacement) {
-        replacement = safeReplacement(replacement);
-        Matcher m = pattern.matcher(s);
-        String r = null;
-        for (int i=0; i<10; i++) {
-            try {
-                r = m.replaceFirst(replacement);
-                break;
-            } catch (IndexOutOfBoundsException e) {
-                String msg = e.getMessage();
-
-                // Message we understand needs to be:
-                // No group X
-                if (!msg.contains("No group")) throw e;
-
-                // Adjust replacement to remove the non-existing group
-                String g = "" + msg.charAt(msg.length()-1);
-
-                replacement = replacement.replace("$"+g, "");
-            }
+    static String replaceLiteral(String s, String pattern, String replacement, int max) {
+        StringBuilder sb = new StringBuilder();
+        int position = 0;
+        int index = s.indexOf(pattern);
+        for (int i=0; i<max && index>=0; i++) {
+            sb.append(s, position, index).append(replacement);
+            position = index + pattern.length();
+            index = s.indexOf(pattern, position);
         }
-        return r;
+        return sb.append(s, position, s.length()).toString();
     }
 
-    public static String replace(String str, Object pattern, Object replacement, Integer limit) {
+    public static String replace(String str, Object pattern, Object replacement, Number limit) {
         if (str == null || pattern == null) {
             return null;
         }
         if (pattern instanceof String)
           if (((String)pattern).isEmpty())
-            throw new JException("Second argument of replace function cannot be an empty string", 0);
-        if (limit == null) {
-          if (pattern instanceof String) {
-              return str.replace((String)pattern, (String)replacement);
-          } else {
-              return safeReplaceAll(str, (Pattern)pattern, replacement);
-          }
-        } else {
-          
-          if (limit<0)
-            throw new JException("Fourth argument of replace function must evaluate to a positive number", 0);
-          
-          for (int i=0; i<limit; i++)
-            if (pattern instanceof String) {
-                str = str.replaceFirst((String)pattern, (String)replacement);
-            } else {
-                str = safeReplaceFirst(str, (Pattern)pattern, (String)replacement);
-            }
-          return str;
-        }
+            throw new JException("D3010", -1);
+
+        // limit, if specified, must be a non-negative number
+        if (limit!=null && limit.doubleValue()<0)
+            throw new JException("D3011", -1, limit);
+
+        int max = limit!=null ? limitToCount(limit) : Integer.MAX_VALUE;
+        if (max==0)
+            return str;
+
+        if (pattern instanceof String)
+            return replaceLiteral(str, (String)pattern, (String)replacement, max);
+        return safeReplaceAll(str, (Pattern)pattern, replacement, max);
     }
-
-
 
     /**
      * Base64 encode a string
@@ -966,6 +976,13 @@ public class Functions {
         if (str == null) {
             return null;
         }
+        // like in Node.js: stop at the padding, accept the URL alphabet and skip all other characters, e.g. spaces
+        int end = str.indexOf('=');
+        if (end >= 0)
+            str = str.substring(0, end);
+        str = str.replace('-', '+').replace('_', '/').replaceAll("[^A-Za-z0-9+/]", "");
+        if (str.length() % 4 == 1)
+            str = str.substring(0, str.length() - 1); // a single character is not a full byte
         try {
             return new String(Base64.getDecoder().decode(str), "utf-8");
         } catch (UnsupportedEncodingException e) {
@@ -986,7 +1003,7 @@ public class Functions {
             return null;
         }
 
-        Utils.checkUrl(str);
+        Utils.checkUrl(str, "encodeUrlComponent");
         
         return URLEncoder.encode(str, StandardCharsets.UTF_8)
                             .replaceAll("\\+", "%20")
@@ -1008,21 +1025,9 @@ public class Functions {
             return null;
         }
 
-        Utils.checkUrl(str);
+        Utils.checkUrl(str, "encodeUrl");
         
-        try {
-          // only encode query part: https://docs.jsonata.org/string-functions#encodeurl
-          URL url = new URL(str);
-          String query = url.getQuery();
-          if (query != null) {
-              int offset = str.indexOf(query);
-              String strResult = str.substring(0, offset);
-              return strResult + encodeURI(query);
-          }
-        } catch (Exception e) {
-          // ignore and return default
-        }
-        return  URLEncoder.encode(str, StandardCharsets.UTF_8);
+        return encodeURI(str);
     }
 
     static String encodeURI(String uri) {
@@ -1032,8 +1037,8 @@ public class Functions {
               // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/encodeURI
               // Not encoded: A-Z a-z 0-9 ; , / ? : @ & = + $ - _ . ! ~ * ' ( ) #
               result = URLEncoder.encode(uri, "UTF-8").replaceAll("\\+", "%20")
-                  .replaceAll("%20", " ").replaceAll("\\%21", "!")
-                  .replaceAll("\\%23", "#").replaceAll("\\%24", "$")
+                  .replaceAll("\\%21", "!")
+                  .replaceAll("\\%23", "#").replaceAll("\\%24", "\\$")
                   .replaceAll("\\%26", "&").replaceAll("\\%27", "'")
                   .replaceAll("\\%28", "(").replaceAll("\\%29", ")")
                   .replaceAll("\\%2A", "*").replaceAll("\\%2B", "+")
@@ -1061,7 +1066,7 @@ public class Functions {
             return null;
         }
 
-        return URLDecoder.decode(str, StandardCharsets.UTF_8);
+        return decodeURI(str, "decodeUrlComponent", false);
     }
 
     /**
@@ -1075,26 +1080,84 @@ public class Functions {
             return null;
         }
 
-        return URLDecoder.decode(str, StandardCharsets.UTF_8);
+        return decodeURI(str, "decodeUrl", true);
+    }
+
+    /**
+     * Decodes like decodeURI (keepReserved) or decodeURIComponent of JavaScript.
+     * Malformed escapes and invalid UTF-8 throw D3140. Unlike URLDecoder, + is no space.
+     */
+    static String decodeURI(String str, String functionName, boolean keepReserved) {
+        StringBuilder sb = new StringBuilder(str.length());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        int i = 0;
+        while (i < str.length()) {
+            char c = str.charAt(i);
+            if (c != '%') {
+                sb.append(c);
+                i++;
+                continue;
+            }
+            // a run of consecutive escapes is decoded as one UTF-8 byte sequence
+            bytes.reset();
+            while (i < str.length() && str.charAt(i) == '%') {
+                int b = i + 2 < str.length() ? hexByte(str.charAt(i + 1), str.charAt(i + 2)) : -1;
+                if (b < 0)
+                    throw new JException("D3140", -1, functionName, str);
+                // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/decodeURI
+                // escapes of the reserved characters ; , / ? : @ & = + $ # are kept
+                if (keepReserved && b < 0x80 && ";,/?:@&=+$#".indexOf(b) >= 0)
+                    break;
+                bytes.write(b);
+                i += 3;
+            }
+            try {
+                sb.append(StandardCharsets.UTF_8.newDecoder()
+                    .decode(ByteBuffer.wrap(bytes.toByteArray())));
+            } catch (CharacterCodingException e) {
+                throw new JException("D3140", -1, functionName, str);
+            }
+            if (i < str.length() && str.charAt(i) == '%') {
+                // the run stopped at a reserved escape, which is kept as it is
+                sb.append(str, i, i + 3);
+                i += 3;
+            }
+        }
+        return sb.toString();
+    }
+
+    static int hexByte(char hi, char lo) {
+        int h = hexDigit(hi), l = hexDigit(lo);
+        return h < 0 || l < 0 ? -1 : h * 16 + l;
+    }
+
+    static int hexDigit(char c) {
+        // ASCII only: Character.digit also accepts other digits such as fullwidth ones
+        return c < 0x80 ? Character.digit(c, 16) : -1;
     }
 
     public static List<String> split(String str, Object pattern, Number limit) {
         if (str==null || pattern==null)
             return null;
 
-        if (limit!=null && limit.intValue()<0)
+        if (limit!=null && limit.doubleValue()<0)
             throw new JException("D3020", -1, str);
 
+        // Like jsonata-js: a string separator truncates a fractional limit
+        // (String.prototype.split), a regex rounds it up (count < limit)
+        int max = Integer.MAX_VALUE;
+        if (limit!=null)
+            max = pattern instanceof String ? (int)limit.doubleValue() : limitToCount(limit);
+
         List<String> result = new ArrayList<>();
-        if (limit!=null && limit.intValue()==0)
+        if (max==0)
             return result;
 
         if (pattern instanceof String) {
             String sep = (String)pattern;
             if (sep.isEmpty()) {
                 // $split("str", ""): Split string into characters
-                int l = limit!=null ? limit.intValue() : Integer.MAX_VALUE;
-                for (int i=0; i<str.length() && i<l; i++) {
+                for (int i=0; i<str.length() && i<max; i++) {
                     result.add( ""+str.charAt(i) );
                 }
             } else {
@@ -1104,8 +1167,8 @@ public class Functions {
         } else {
             result = Arrays.asList( ((Pattern)pattern).split(str, -1) );
         }
-        if (limit!=null && limit.intValue()<result.size()) {
-            result = result.subList(0, limit.intValue());
+        if (max<result.size()) {
+            result = result.subList(0, max);
         }
         return result;
     }
@@ -1125,10 +1188,10 @@ public class Functions {
         
         if (picture != null) {
           if (picture.contains(",,"))
-            throw new RuntimeException("The sub-picture must not contain two adjacent instances of the 'grouping-separator' character");
+            throw new JException("D3089", -1);
           if (picture.indexOf('%') >= 0)
             if (picture.indexOf('e') >= 0)
-                throw new RuntimeException("A sub-picture that contains a 'percent' or 'per-mille' character must not contain a character treated as an 'exponent-separator");
+                throw new JException("D3092", -1);
         }
         
         DecimalFormatSymbols symbols = options==null ? new DecimalFormatSymbols(Locale.US) :
@@ -1148,7 +1211,14 @@ public class Functions {
         }
         //System.out.println("picture "+fixedPicture);
         formatter.applyLocalizedPattern(fixedPicture);
-        String result = formatter.format(value);
+        // like in JS, percent and per-mille are applied before rounding
+        if (formatter.getMultiplier() != 1) {
+            value = value.doubleValue() * formatter.getMultiplier();
+            formatter.setMultiplier(1);
+        }
+        // DecimalFormat rounds the binary value of a double (2.675 is 2.67499...), JS and $round its decimal string
+        Object number = Double.isFinite(value.doubleValue()) ? new BigDecimal(value.toString()) : value;
+        String result = formatter.format(number);
 
         if (littleE)
             result = result.replace("E", "e");
@@ -1300,7 +1370,7 @@ public class Functions {
         }
 
         if (radix < 2 || radix > 36) {
-            throw new JException("D3100",
+            throw new JException("D3100", -1,
                 //stack: (new Error()).stack,
                 radix
             );
@@ -1327,24 +1397,37 @@ public class Functions {
         }
 
         if (arg==Jsonata.NULL_VALUE)
-            throw new JException("T0410", -1);
+            throw new JException("T0410", -1, 1);
 
         if (arg instanceof Number)
             result = (Number)arg;
         else if (arg instanceof String) {
             String s = (String)arg;
-            if (s.startsWith("0x"))
-                result = Long.parseLong(s.substring(2), 16);
-            else if (s.startsWith("0B"))
-                result = Long.parseLong(s.substring(2), 2);
-            else if (s.startsWith("0O"))
-                result = Long.parseLong(s.substring(2), 8);
-            else
-                result = Double.valueOf((String)arg);
+            try {
+                if (s.matches("-?[0-9]+(\\.[0-9]+)?([Ee][-+]?[0-9]+)?") && Double.isFinite(Double.parseDouble(s)))
+                    result = Double.valueOf(s);
+                else if (s.matches("0[xX][0-9A-Fa-f]+"))
+                    result = parseDigits(s.substring(2), 16);
+                else if (s.matches("0[oO][0-7]+"))
+                    result = parseDigits(s.substring(2), 8);
+                else if (s.matches("0[bB][0-1]+"))
+                    result = parseDigits(s.substring(2), 2);
+                else
+                    throw new NumberFormatException("For input string: \"" + s + "\"");
+            } catch (NumberFormatException e) {
+                throw new JException(e, "D3030", -1, arg, null);
+            }
         } else if (arg instanceof Boolean) {
             result = ((boolean)arg) ? 1:0;
         }
         return result;
+    }
+
+    private static Number parseDigits(String digits, int radix) {
+        BigInteger i = new BigInteger(digits, radix);
+        if (i.bitLength() < 64)
+            return i.longValue();
+        return i.doubleValue();
     }
 
     /**
@@ -1359,8 +1442,8 @@ public class Functions {
             return null;
         }
 
-        return arg instanceof Double ?
-            Math.abs(arg.doubleValue()) : Math.abs(arg.longValue());
+        return arg instanceof Integer || arg instanceof Long ?
+            Math.abs(arg.longValue()) : Math.abs(arg.doubleValue());
     }
 
     /**
@@ -1428,7 +1511,7 @@ public class Functions {
 
         if (arg.doubleValue() < 0) {
             throw new JException("D3060",
-                1,
+                -1,
                 arg
             );
         }
@@ -1449,11 +1532,11 @@ public class Functions {
             return null;
         }
 
-        double result = Math.pow(arg.doubleValue(), exp.doubleValue());
+        double result = exp != null ? Math.pow(arg.doubleValue(), exp.doubleValue()) : Double.NaN;
 
         if (!Double.isFinite(result)) {
             throw new JException("D3061",
-                1,
+                -1,
                 arg,
                 exp
             );
@@ -1534,7 +1617,12 @@ public class Functions {
 
     public static int getFunctionArity(Object func) {
         if (func instanceof JFunction) {
-            return ((JFunction)func).signature.getMinNumberOfArgs();
+            JFunction fn = (JFunction)func;
+            return fn.signature != null ? fn.signature.getMinNumberOfArgs() : fn.getNumberOfArgs();
+        } else if (func instanceof JLambda) {
+            return ((JLambda)func).getNumberOfArgs();
+        } else if (func instanceof Pattern) {
+            return 1; // the string to match
         } else {
             // Lambda
             return ((Symbol)func).arguments.size();
@@ -1573,10 +1661,24 @@ public class Functions {
      */
     public static Object funcApply(Object func, List funcArgs) throws Throwable {
         Object res;
-        if (isLambda(func))
+        if (func instanceof JLambda) {
+            JLambda lambda = (JLambda)func;
+            List args = new ArrayList<>(funcArgs);
+            while (args.size() < lambda.getNumberOfArgs())
+                args.add(null);
+            res = Utils.convertToNullValues(lambda.getJFunctionCallable().call(null, args));
+        } else if (isLambda(func) || func instanceof Pattern)
             res = Jsonata.current.get().apply(func, funcArgs, null, Jsonata.current.get().environment);
-        else
-            res = ((JFunction)func).call(null, funcArgs);
+        else {
+            JFunction function = (JFunction)func;
+            List args;
+            try {
+                args = (List)function.validate(funcArgs, null);
+            } catch (JException e) {
+                throw e.withFunctionName(function.functionName);
+            }
+            res = function.call(null, args);
+        }
         return res;
     }
 
@@ -1666,7 +1768,7 @@ public class Functions {
                     hasFoundMatch = true;
                 } else {
                     throw new JException("D3138",
-                        i
+                        -1
                     );
                 }
             }
@@ -1727,7 +1829,7 @@ public class Functions {
         var arity = getFunctionArity(func);
         if (arity < 2) {
             throw new JException("D3050",
-                1
+                -1
             );
         }
 
@@ -1913,7 +2015,7 @@ public class Functions {
      */
     public static void error(String message) throws Throwable {
         throw new JException("D3137", -1,
-            message!=null ? message : "$error() function evaluated");
+            message!=null && !message.isEmpty() ? message : "$error() function evaluated");
     }
 
     /**
@@ -1923,9 +2025,9 @@ public class Functions {
      * @throws custom error with code 'D3137'
      * @returns {undefined}
      */
-    public static void assertFn(boolean condition, String message) throws Throwable {
-        if(!condition) {
-            throw new JException("D3141", -1, message!=null ? message : "$assert() statement failed");
+    public static void assertFn(Boolean condition, String message) throws Throwable {
+        if(!Boolean.TRUE.equals(condition)) { // also if undefined
+            throw new JException("D3141", -1, message!=null && !message.isEmpty() ? message : "$assert() statement failed");
 //                message: message || "$assert() statement failed"
         }
     }
@@ -1993,18 +2095,16 @@ public class Functions {
                 public int compare(Object o1, Object o2) {
                     try {
                         Boolean swap = toBoolean(funcApply(comparator, Arrays.asList(o1, o2)));
-                        // Symmetry/equality: if Jsonata comp(o1,o2)==comp(o2,o1) means Java o1==o2 (return 0)
-                        Boolean swapSym = toBoolean(funcApply(comparator, Arrays.asList(o2, o1)));
-                        if (swap != null && swap.equals(swapSym))
-                          return 0;
                         if (swap == null)
                           return 0;
                         if (swap)
                           return 1;
                         else
                           return -1;
+                    } catch (RuntimeException | Error e) {
+                        throw e;
                     } catch (Throwable e) {
-                        throw new RuntimeException(e);
+                        throw new RuntimeException(e); // checked exceptions are not allowed here
                     }
                 }
                 
@@ -2012,12 +2112,40 @@ public class Functions {
             if (comparator instanceof Comparator)
               result.sort((Comparator)comparator);
             else
-              result.sort((Comparator)comp);
+              result = mergeSort(result, comp); // List.sort may reject comp, e.g. if values are missing
         } else {
-            result.sort(null);
+            try {
+                result.sort(isMixedNumbers(result) ? (Comparator)Utils::compareTo : null);
+            } catch (ClassCastException e) {
+                throw new JException("D3070", -1);
+            }
         }
 
         return result;
+    }
+
+    /**
+     * The merge sort of jsonata-js, works with any comparator
+     */
+    static List mergeSort(List arr, Comparator comp) {
+        if (arr.size() <= 1)
+            return arr;
+        List left = mergeSort(arr.subList(0, arr.size() / 2), comp);
+        List right = mergeSort(arr.subList(arr.size() / 2, arr.size()), comp);
+        List merged = new ArrayList<>(arr.size());
+        int l = 0, r = 0;
+        while (l < left.size() && r < right.size())
+            merged.add(comp.compare(left.get(l), right.get(r)) > 0 ? right.get(r++) : left.get(l++));
+        merged.addAll(left.subList(l, left.size()));
+        merged.addAll(right.subList(r, right.size()));
+        return merged;
+    }
+
+    /**
+     * Checks for numbers of different Java types (e.g. Integer and Double), which have no natural order
+     */
+    static boolean isMixedNumbers(List arr) {
+        return Utils.isArrayOfNumbers(arr) && arr.stream().map(Object::getClass).distinct().count() > 1;
     }
 
     /**
@@ -2056,13 +2184,13 @@ public class Functions {
         }
         List arr = (List)_arr;
 
-        var results = (arr instanceof JList/*sequence*/) ? createSequence() : new ArrayList<>();
+        var results = Utils.isSequence(arr) ? createSequence() : new ArrayList<>();
 
-        // Create distinct list of elements by adding all to a set,
-        // and then adding the set to the result
-        var set = new LinkedHashSet(arr.size());
-        set.addAll(arr);
-        results.addAll(set);
+        // Add the elements whose key was not in the set yet
+        var set = new HashSet<Object>();
+        for (Object value : arr)
+            if (set.add(Utils.toKey(value)))
+                results.add(value);
 
         return results;
     }
@@ -2243,6 +2371,9 @@ public class Functions {
     // DateTime
     //
 
+    // Regular expression of jsonata-js to match an ISO 8601 formatted timestamp
+    private static final String ISO_8601_REGEX = "\\d{4}(-[01]\\d)?(-[0-3]\\d)?(T[0-2]\\d:[0-5]\\d:[0-5]\\d)?(\\.\\d+)?([+-][0-2]\\d:?[0-5]\\d|Z)?";
+
     /**
      * Converts an ISO 8601 timestamp to milliseconds since the epoch
      *
@@ -2258,6 +2389,10 @@ public class Functions {
         }
 
         if(picture == null) {
+          final String original = timestamp;
+          // a missing month or day defaults to 01
+          if (timestamp.matches(ISO_8601_REGEX))
+            timestamp = timestamp.replaceFirst("^(\\d{4})(?=T|$)", "$1-01").replaceFirst("^(\\d{4}-\\d{2})(?=T|$)", "$1-01");
           if (/*StringUtils.*/isNumeric(timestamp)) {
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy");
             sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
@@ -2273,13 +2408,18 @@ public class Functions {
           }
           catch (RuntimeException e) {
             try {
-              LocalDate ldt = LocalDate.parse(timestamp, DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+              LocalDate ldt = LocalDate.parse(timestamp, DateTimeFormatter.ofPattern("uuuu-MM-dd"));
               return ldt.atStartOfDay().atZone(ZoneId.of("UTC")).toInstant().toEpochMilli();
             }
             catch (DateTimeParseException noZone) {
               // Implementations usually default to the local time zone when the date string is non-standard
               // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse#non-standard_date_strings
-              return LocalDateTime.parse(timestamp).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+              try {
+                return LocalDateTime.parse(timestamp).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+              }
+              catch (DateTimeParseException noTimestamp) {
+                throw new JException(noTimestamp, "D3110", -1, original, null);
+              }
             }
           }
         } else {
@@ -2327,7 +2467,10 @@ public class Functions {
         if (value == null) {
             return null;
         }
-        return DateTimeUtils.formatInteger(value.longValue(), picture);
+        long l = value.longValue();
+        if (value.doubleValue() < l)
+            l--; // round down (Math.floor), longValue truncates
+        return DateTimeUtils.formatInteger(l, picture);
     }
 
     /**
@@ -2352,32 +2495,37 @@ public class Functions {
         
         if (picture != null) {
           if (picture.equals("#"))
-            throw new ParseException("Formatting or parsing an integer as a sequence starting with \"#\" is not supported by this implementation", 0);
-          if (picture.endsWith(";o"))
+            throw new JException("D3130", -1, picture);
+          boolean ordinal = picture.endsWith(";o");
+          if (ordinal)
             picture = picture.substring(0, picture.length()-2);
           if (picture.equals("a"))
             return DateTimeUtils.lettersToDecimal(value, 'a');
           if (picture.equals("A"))
             return DateTimeUtils.lettersToDecimal(value, 'A');
           if (picture.equals("i"))
-            return DateTimeUtils.romanToDecimal(value.toUpperCase());
+            return DateTimeUtils.romanToDecimal(value.toUpperCase(Locale.ROOT));
           if (picture.equals("I"))
             return DateTimeUtils.romanToDecimal(value);
           if (picture.equals("w"))
             return DateTimeUtils.wordsToLong(value);
           if (picture.equals("W") || picture.equals("wW") || picture.equals("Ww"))
-            return DateTimeUtils.wordsToLong(value.toLowerCase());
+            return DateTimeUtils.wordsToLong(value.toLowerCase(Locale.ROOT));
           if (picture.indexOf(':') >= 0) {
             value = value.replace(':', ',');
             picture = picture.replace(':', ',');
           }
+          if (ordinal && value.length() >= 2)
+            value = value.substring(0, value.length()-2); // strip off the suffix
+          picture = picture.replaceAll("[1-9]", "0"); // DecimalFormat only knows 0 as a digit
         }
         
         try {
             DecimalFormat formatter = picture != null ? new DecimalFormat(picture, new DecimalFormatSymbols(Locale.US)) : new DecimalFormat();
+            formatter.setParseIntegerOnly(true);
             return formatter.parse(value);
         } catch (IllegalArgumentException ill) {
-            throw new ParseException("Formatting or parsing an integer as a sequence starting with \""+ picture +"\" is not supported by this implementation", 0);
+            throw new JException(ill, "D3130", -1, picture, null);
         } catch (Exception ex) {
             // Ignore the exception, return null
             // System.err.println("Exception in parseInteger (returning null): " + ex);
@@ -2398,7 +2546,7 @@ public class Functions {
         }
 
         Object res = Json.parseJson(string(arg, false));
-        return res;
+        return Utils.convertToNullValues(res);
     }
 
     /**
@@ -2411,7 +2559,10 @@ public class Functions {
         if(expr == null) {
             return null;
         }
-        Object input = Jsonata.current.get().input; // =  this.input;
+        // jsonata(expr) below replaces the thread's current instance:
+        // keep the caller's instance and restore it afterwards
+        Jsonata inst = Jsonata.current.get();
+        Object input = inst.input; // =  this.input;
         if(focus != null) {
             input = focus;
             // if the input is a JSON array, then wrap it in a singleton sequence so it gets treated as a single input
@@ -2422,22 +2573,24 @@ public class Functions {
         }
 
         Jsonata ast;
-        Jsonata.Frame env = Jsonata.current.get().environment;
+        Jsonata.Frame env = inst.environment;
         try {
             ast = jsonata(expr);
         } catch(Throwable err) {
             // error parsing the expression passed to $eval
             //populateMessage(err);
-            throw new JException("D3120", -1
+            throw new JException(err, "D3120", -1, err.getMessage(), null
             );
+        } finally {
+            Jsonata.current.set(inst);
         }
         Object result = null;
         try {
-            result = Jsonata.current.get().evaluate(ast.ast, input, env);
+            result = inst.evaluate(ast.ast, input, env);
         } catch(Throwable err) {
             // error evaluating the expression passed to $eval
             //populateMessage(err);
-            throw new JException("D3121", -1
+            throw new JException(err, "D3121", -1, err.getMessage(), null
             );
         }
 

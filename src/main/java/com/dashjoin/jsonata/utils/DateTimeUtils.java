@@ -43,16 +43,17 @@ package com.dashjoin.jsonata.utils;
 
 import java.io.Serializable;
 import java.math.BigInteger;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneOffset;
 import java.time.temporal.IsoFields;
-import java.time.temporal.WeekFields;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.Stack;
@@ -66,6 +67,7 @@ import java.util.stream.Collectors;
 // import org.apache.commons.lang3.tuple.Pair;
 
 import com.dashjoin.jsonata.Functions;
+import com.dashjoin.jsonata.JException;
 
 public class DateTimeUtils implements Serializable {
 
@@ -133,19 +135,19 @@ public class DateTimeUtils implements Serializable {
     private static Map<String, Integer> wordValues = new HashMap<>();
     static {
         for (int i = 0; i < few.length; i++) {
-            wordValues.put(few[i].toLowerCase(), i);
+            wordValues.put(few[i].toLowerCase(Locale.ROOT), i);
         }
         for (int i = 0; i < ordinals.length; i++) {
-            wordValues.put(ordinals[i].toLowerCase(), i);
+            wordValues.put(ordinals[i].toLowerCase(Locale.ROOT), i);
         }
         for (int i = 0; i < decades.length; i++) {
-            String lword = decades[i].toLowerCase();
+            String lword = decades[i].toLowerCase(Locale.ROOT);
             wordValues.put(lword, (i + 2) * 10);
             wordValues.put(lword.substring(0, lword.length() - 1) + "ieth", wordValues.get(lword));
         }
         wordValues.put("hundreth", 100);
         for (int i = 0; i < magnitudes.length; i++) {
-            String lword = magnitudes[i].toLowerCase();
+            String lword = magnitudes[i].toLowerCase(Locale.ROOT);
             int val = (int) Math.pow(10, (i + 1) * 3);
             wordValues.put(lword, val);
             wordValues.put(lword + "th", val);
@@ -155,20 +157,20 @@ public class DateTimeUtils implements Serializable {
     private static Map<String, Long> wordValuesLong = new HashMap<>();
     static {
         for (int i = 0; i < few.length; i++) {
-          wordValuesLong.put(few[i].toLowerCase(), (long)i);
+          wordValuesLong.put(few[i].toLowerCase(Locale.ROOT), (long)i);
         }
         for (int i = 0; i < ordinals.length; i++) {
-          wordValuesLong.put(ordinals[i].toLowerCase(), (long)i);
+          wordValuesLong.put(ordinals[i].toLowerCase(Locale.ROOT), (long)i);
         }
         for (int i = 0; i < decades.length; i++) {
-            String lword = decades[i].toLowerCase();
+            String lword = decades[i].toLowerCase(Locale.ROOT);
             wordValuesLong.put(lword, (long)(i + 2) * 10);
             wordValuesLong.put(lword.substring(0, lword.length() - 1) + "ieth", wordValuesLong.get(lword));
         }
         wordValuesLong.put("hundredth", (long)100);
         wordValuesLong.put("hundreth", (long)100);
         for (int i = 0; i < magnitudes.length; i++) {
-            String lword = magnitudes[i].toLowerCase();
+            String lword = magnitudes[i].toLowerCase(Locale.ROOT);
             long val = (long) Math.pow(10, (i + 1) * 3);
             wordValuesLong.put(lword, val);
             wordValuesLong.put(lword + "th", val);
@@ -299,7 +301,7 @@ public class DateTimeUtils implements Serializable {
         return decimal;
     }
 
-    private static String decimalToLetters(int value, String aChar) {
+    private static String decimalToLetters(long value, String aChar) {
         Vector<String> letters = new Vector<>();
         char aCode = aChar.charAt(0);
         while (value > 0) {
@@ -378,20 +380,20 @@ public class DateTimeUtils implements Serializable {
         value = Math.abs(value);
         switch (format.primary) {
             case LETTERS:
-                formattedInteger = decimalToLetters((int)value, format.case_type == tcase.UPPER ? "A" : "a");
+                formattedInteger = decimalToLetters(value, format.case_type == tcase.UPPER ? "A" : "a");
                 break;
             case ROMAN:
                 formattedInteger = decimalToRoman((int)value);
                 if (format.case_type == tcase.UPPER) {
-                    formattedInteger = formattedInteger.toUpperCase();
+                    formattedInteger = formattedInteger.toUpperCase(Locale.ROOT);
                 }
                 break;
             case WORDS:
                 formattedInteger = numberToWords(value, format.ordinal);
                 if (format.case_type == tcase.UPPER) {
-                    formattedInteger = formattedInteger.toUpperCase();
+                    formattedInteger = formattedInteger.toUpperCase(Locale.ROOT);
                 } else if (format.case_type == tcase.LOWER) {
-                    formattedInteger = formattedInteger.toLowerCase();
+                    formattedInteger = formattedInteger.toLowerCase(Locale.ROOT);
                 }
                 break;
             case DECIMAL:
@@ -431,7 +433,7 @@ public class DateTimeUtils implements Serializable {
                 }
                 break;
             case SEQUENCE:
-                throw new RuntimeException(String.format(Constants.ERR_MSG_SEQUENCE_UNSUPPORTED, format.token));
+                throw new JException("D3130", -1, format.token);
         }
         if (negative) {
             formattedInteger = "-" + formattedInteger;
@@ -455,7 +457,7 @@ public class DateTimeUtils implements Serializable {
         } else {
             primaryFormat = picture.substring(0, semicolon);
             formatModifier = picture.substring(semicolon + 1);
-            if (formatModifier.charAt(0) == 'o') {
+            if (formatModifier.startsWith("o")) {
                 format.ordinal = true;
             }
         }
@@ -502,7 +504,7 @@ public class DateTimeUtils implements Serializable {
                             if (zeroCode == null) {
                                 zeroCode = group;
                             } else if (group != zeroCode) {
-                                throw new RuntimeException(Constants.ERR_MSG_DIFF_DECIMAL_GROUP);
+                                throw new JException("D3131", -1);
                             }
                             break;
                         }
@@ -651,7 +653,7 @@ public class DateTimeUtils implements Serializable {
         while (pos < picture.length()) {
             if (picture.charAt(pos) == '[') {
                 //check it's not a doubled [[
-                if (picture.charAt(pos + 1) == '[') {
+                if (picture.startsWith("[", pos + 1)) {
                     //literal [
                     format.addLiteral(picture, start, pos);
                     format.parts.add(new SpecPart("literal", "["));
@@ -663,10 +665,13 @@ public class DateTimeUtils implements Serializable {
                 start = pos;
                 pos = picture.indexOf("]", start);
                 if (pos == -1) {
-                    throw new RuntimeException(Constants.ERR_MSG_NO_CLOSING_BRACKET);
+                    throw new JException("D3135", -1);
                 }
                 String marker = picture.substring(start + 1, pos);
                 marker = String.join("", marker.split("\\s+"));
+                if (marker.isEmpty()) {
+                    throw new JException("D3132", -1, "");
+                }
                 SpecPart def = new SpecPart("marker", marker.charAt(0));
                 int comma = marker.lastIndexOf(",");
                 String presMod;
@@ -702,7 +707,7 @@ public class DateTimeUtils implements Serializable {
                     def.presentation1 = defaultPresentationModifiers.get(def.component);
                 }
                 if (def.presentation1 == null) {
-                    throw new RuntimeException(String.format(Constants.ERR_MSG_UNKNOWN_COMPONENT_SPECIFIER, def.component));
+                    throw new JException("D3132", -1, def.component);
                 }
                 if (def.presentation1.charAt(0) == 'n') {
                     def.names = tcase.LOWER;
@@ -815,14 +820,14 @@ public class DateTimeUtils implements Serializable {
                 } else if (markerSpec.component == 'F') {
                     componentValue = days[Integer.parseInt(componentValue)];
                 } else {
-                    throw new RuntimeException(String.format(Constants.ERR_MSG_INVALID_NAME_MODIFIER, markerSpec.component));
+                    throw new JException("D3133", -1, markerSpec.component);
                 }
                 if (markerSpec.names == tcase.UPPER) {
-                    componentValue = componentValue.toUpperCase();
+                    componentValue = componentValue.toUpperCase(Locale.ROOT);
                 } else if (markerSpec.names == tcase.LOWER) {
-                    componentValue = componentValue.toLowerCase();
+                    componentValue = componentValue.toLowerCase(Locale.ROOT);
                 }
-                if (markerSpec.width != null && componentValue.length() > markerSpec.width.getRight()) {
+                if (markerSpec.width != null && markerSpec.width.getRight() != null && componentValue.length() > markerSpec.width.getRight()) {
                     componentValue = componentValue.substring(0, markerSpec.width.getRight());
                 }
             } else {
@@ -844,7 +849,7 @@ public class DateTimeUtils implements Serializable {
                 } else if (numDigits == 3 || numDigits == 4) {
                     componentValue = formatInteger(offset, markerSpec.integerFormat);
                 } else {
-                    throw new RuntimeException(Constants.ERR_MSG_TIMEZONE_FORMAT);
+                    throw new JException("D3134", -1);
                 }
             }
             if (offset >= 0) {
@@ -861,7 +866,7 @@ public class DateTimeUtils implements Serializable {
             // Formatting P for am/pm
             // getDateTimeFragment() always returns am/pm lower case so check for UPPER here
             if (markerSpec.names == tcase.UPPER) {
-                componentValue = componentValue.toUpperCase();
+                componentValue = componentValue.toUpperCase(Locale.ROOT);
             }
         }
         return componentValue;
@@ -888,15 +893,14 @@ public class DateTimeUtils implements Serializable {
             case 'W': // week in year
                 componentValue = "" + date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
                 break;
-            case 'w': // week in month
-                componentValue = "" + date.get(WeekFields.ISO.weekOfMonth());
+            case 'w': // week in month: a week belongs to the month of its Thursday
+                componentValue = "" + ((date.with(DayOfWeek.THURSDAY).getDayOfMonth() - 1) / 7 + 1);
                 break;
-            case 'X':
-                //TODO work these out once others verified
-                componentValue = "" + date.getYear();
+            case 'X': // ISO week-numbering year
+                componentValue = "" + date.get(IsoFields.WEEK_BASED_YEAR);
                 break;
-            case 'x':
-                componentValue = "" + date.getMonthValue();
+            case 'x': // ISO week-numbering month
+                componentValue = "" + date.with(DayOfWeek.THURSDAY).getMonthValue();
                 break;
             case 'H': // hour in day (24 hours)
                 componentValue = "" + date.getHour();
@@ -1012,7 +1016,7 @@ public class DateTimeUtils implements Serializable {
                 } else {
                     startSpecified = true;
                     if (endSpecified) {
-                        throw new RuntimeException(Constants.ERR_MSG_MISSING_FORMAT);
+                        throw new JException("D3136", -1);
                     }
                 }
             }
@@ -1030,12 +1034,12 @@ public class DateTimeUtils implements Serializable {
             if (dateC) {
                 //TODO implement this
                 //parsing this format not currently supported
-                throw new RuntimeException(Constants.ERR_MSG_MISSING_FORMAT);
+                throw new JException("D3136", -1);
             }
             if (dateD) {
                 //TODO implement this
                 // parsing this format (ISO week date) not currently supported
-                throw new RuntimeException(Constants.ERR_MSG_MISSING_FORMAT);
+                throw new JException("D3136", -1);
             }
             if (timeB) {
                 components.put('H', components.get('h') == 12 ? 0 : components.get('h'));
@@ -1141,12 +1145,15 @@ public class DateTimeUtils implements Serializable {
                     lookup.put("pm", 1);
                     lookup.put("PM", 1);
                 } else {
-                    throw new RuntimeException(String.format(Constants.ERR_MSG_INVALID_NAME_MODIFIER, part.component));
+                    throw new JException("D3133", -1, part.component);
                 }
                 res = new MatcherPart(regex) {
 
                     public int parse(String value) {
-                        return lookup.get(value);
+                        Integer res = lookup.get(value);
+                        if (res == null)
+                            throw new UnsupportedOperationException("unknown name"); // ignored, i.e. undefined like in JS
+                        return res;
                     }
                 };
             }
@@ -1175,7 +1182,7 @@ public class DateTimeUtils implements Serializable {
                 matcher = new MatcherPart(regex) {
 
                     public int parse(String value) {
-                        return romanToDecimal(isUpper ? value : value.toUpperCase());
+                        return romanToDecimal(isUpper ? value : value.toUpperCase(Locale.ROOT));
                     }
                 };
                 break;
@@ -1189,7 +1196,7 @@ public class DateTimeUtils implements Serializable {
                 matcher = new MatcherPart(regex) {
 
                     public int parse(String value) {
-                        return wordsToNumber(value.toLowerCase());
+                        return wordsToNumber(value.toLowerCase(Locale.ROOT));
                     }
                 };
                 break;
@@ -1246,7 +1253,7 @@ public class DateTimeUtils implements Serializable {
             }
             case SEQUENCE:
             default: {
-                throw new RuntimeException(Constants.ERR_MSG_SEQUENCE_UNSUPPORTED);
+                throw new JException("D3130", -1, formatSpec.token);
             }
         }
         return matcher;

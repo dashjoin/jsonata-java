@@ -49,10 +49,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-import javax.lang.model.type.NullType;
 
 import com.dashjoin.jsonata.Functions;
 import com.dashjoin.jsonata.JException;
+import com.dashjoin.jsonata.Jsonata;
+import com.dashjoin.jsonata.Jsonata.JLambda;
 import com.dashjoin.jsonata.Utils;
 
 /**
@@ -125,7 +126,7 @@ public class Signature implements Serializable {
             symbol = "m";
         } else {
             // first check to see if this is a function
-            if (Utils.isFunction(value) || Functions.isLambda(value) || (value instanceof Pattern)) { //} instanceof JFunction || value instanceof Function) {
+            if (Utils.isFunction(value) || Functions.isLambda(value) || (value instanceof Pattern) || (value instanceof JLambda)) { //} instanceof JFunction || value instanceof Function) {
                 symbol = "f";
             } else if (value instanceof String)
                 symbol = "s";
@@ -137,7 +138,7 @@ public class Signature implements Serializable {
                 symbol = "a";
             else if (value instanceof Map)
                 symbol = "o";
-            else if (value instanceof NullType) // Uli: is this used???
+            else if (value == Jsonata.NULL_VALUE)
                  symbol = "l";
             else
                 // any value can be undefined, but should be allowed to match
@@ -230,7 +231,7 @@ public class Signature implements Serializable {
                         _param.regex = ( "[" + choice + "m]");
                     } else {
                         // TODO harder
-                        throw new RuntimeException("Choice groups containing parameterized types are not supported");
+                        throw new JException("S0402", position, choice);
                     }
                     _param.type = ( "(" + choice + ")");
                     position = endParen;
@@ -247,10 +248,10 @@ public class Signature implements Serializable {
                             _prevParam.subtype = signature.substring(position + 1, endPos);
                             position = endPos;
                         } else {
-                            throw new RuntimeException("Type parameters can only be applied to functions and arrays");
+                            throw new JException("S0401", position, test);
                         }
                     } else {
-                        throw new RuntimeException("Type parameters can only be applied to functions and arrays");
+                        throw new JException("S0401", position, test);
                     }
                     break;
                 }
@@ -274,6 +275,14 @@ public class Signature implements Serializable {
         return _regex;
     }
 
+    private static final Map<String, String> arraySignatureMapping = Map.of(
+        "a", "arrays",
+        "b", "booleans",
+        "f", "functions",
+        "n", "numbers",
+        "o", "objects",
+        "s", "strings");
+
     void throwValidationError(List<?> badArgs, String badSig, String functionName) {
         // to figure out where this went wrong we need apply each component of the
         // regex to each argument until we get to the one that fails to match
@@ -284,7 +293,7 @@ public class Signature implements Serializable {
             partialPattern += _params.get(index).regex;
             Pattern tester = Pattern.compile(partialPattern);
             Matcher match = tester.matcher(badSig);
-            if (match.matches() == false) {
+            if (match.lookingAt() == false) {
                 // failed here
                 // like jsonata-js, the function name is filled in at the call site (see Jsonata.evaluateFunction)
                 throw new JException("T0410", -1, (goodTo+1), null);
@@ -326,8 +335,8 @@ public class Signature implements Serializable {
                         } else {
                             // context value not compatible with this argument
                             throw new JException("T0411",-1,
-                                context,
-                                argIndex + 1
+                                argIndex + 1,
+                                null
                             );
                         }
                     } else {
@@ -371,9 +380,9 @@ public class Signature implements Serializable {
                                 }
                                 if (!arrayOK) {
                                     throw new JException("T0412", -1,
-                                        arg,
-                                        //argIndex + 1,
-                                        param.subtype//arraySignatureMapping[param.subtype]
+                                        argIndex + 1,
+                                        null,
+                                        arraySignatureMapping.get(param.subtype)
                                     );
                                 }
                                 // the function expects an array. If it's not one, make it so

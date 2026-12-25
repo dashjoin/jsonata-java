@@ -391,6 +391,7 @@ public class Parser implements Serializable {
             }
 
             @Override Symbol nud() {
+                prefix.position = position;
                 return prefix.nud();
                 // expression(70);
                 // type="unary";
@@ -576,22 +577,23 @@ public class Parser implements Serializable {
             // if the name of the function is 'function' or λ, then this is function definition (lambda function)
             if (left.type.equals("name") && (left.value.equals("function") || left.value.equals("\u03BB"))) {
                 // all of the args must be VARIABLE tokens
-                //int index = 0;
+                int index = 0;
                 for (Symbol arg : arguments) {
                 //this.arguments.forEach(function (arg, index) {
                     if (!arg.type.equals("variable")) {
                         return handleError(new JException("S0208",
                             arg.position,
-                            arg.value//,
-                            //index + 1
+                            index + 1,
+                            arg.value
                         )
                         );
                     }
-                    //index++;
+                    index++;
                 }
                 this.type = "lambda";
                 // is the next token a '<' - if so, parse the function signature
                 if (node.id.equals("<")) {
+                    int sigPos = node.position;
                     int depth = 1;
                     String sig = "<";
                     while (depth > 0 && !node.id.equals("{") && !node.id.equals("(end)")) {
@@ -604,7 +606,13 @@ public class Parser implements Serializable {
                         sig += tok.value;
                     }
                     advance(">");
-                    this.signature = new Signature(sig, "lambda");
+                    try {
+                        this.signature = new Signature(sig, "lambda");
+                    } catch (JException err) {
+                        // insert the position into this error
+                        err.location = sigPos + err.location;
+                        throw err;
+                    }
                 }
                 // parse the function body
                 advance("{");
@@ -731,14 +739,14 @@ public class Parser implements Serializable {
         // merged register(new Prefix("{") {
 
             @Override Symbol nud() {
-                return objectParser(null);
+                return objectParser(null, position);
             }
         // });
 
         // register(new Infix("{", Tokenizer.operators.get("{")) {
 
             @Override Symbol led(Symbol left) {
-                return objectParser(left);
+                return objectParser(left, position);
             }
         });
 
@@ -1027,7 +1035,7 @@ public class Parser implements Serializable {
                                 // don't allow steps to be numbers or the values true/false/null
                                 throw new JException("S0213",
                                     step.position,
-                                    step.value
+                                    step.value != null ? step.value : Jsonata.NULL_VALUE
                                 );
                             }
                             //System.out.println("step "+step+" type="+step.type);
@@ -1405,9 +1413,10 @@ public class Parser implements Serializable {
         return result;
     }
 
-    Symbol objectParser(Symbol left) {
+    Symbol objectParser(Symbol left, int position) {
 
         Symbol res = left!=null ? new Infix("{") : new Prefix("{");
+        res.position = position;
 
         List< Symbol[] > a = new ArrayList<>();
         if (!node.id.equals("}")) {

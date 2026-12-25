@@ -321,7 +321,8 @@ public class Jsonata {
 
             // if the first step is an explicit array constructor, then just evaluate that (i.e. don"t iterate over a context array)
             if(ii == 0 && step.consarray) {
-                resultSequence = (List)/* await */ evaluate(step, inputSequence, environment);
+                // with an index (e.g. [...][-1]) the constructor can return a single item, not a list
+                resultSequence = /* await */ evaluate(step, inputSequence, environment);
             } else {
                 if(isTupleStream) {
                     tupleBindings = (List)/* await */ evaluateTupleStep(step, (List)inputSequence, (List)tupleBindings, environment);
@@ -330,12 +331,15 @@ public class Jsonata {
                 }
             }
 
-            if (!isTupleStream && (resultSequence == null || ((List)resultSequence).size() == 0)) {
+            if (!isTupleStream && (resultSequence == null
+                || (resultSequence instanceof List && ((List)resultSequence).size() == 0))) {
                 break;
             }
 
             if(step.focus == null) {
-                    inputSequence = (List)resultSequence;
+                    // like jsonata-js, a further step finds nothing in a single (non-list) item
+                    inputSequence = resultSequence instanceof List ? (List)resultSequence
+                        : environment.base.createSequence();
             }
 
         }
@@ -356,7 +360,9 @@ public class Jsonata {
 
             // If we only got an ArrayList, convert it so we can set the keepSingleton flag
             if (!(resultSequence instanceof JList))
-                resultSequence = new JList<>((List)resultSequence);
+                resultSequence = resultSequence != null && !(resultSequence instanceof List)
+                    ? environment.base.createSequence(resultSequence)
+                    : new JList<>((List)resultSequence);
 
             // if the array is explicitly constructed in the expression and marked to promote singleton sequences to array
             if((resultSequence instanceof JList) && ((JList)resultSequence).cons && !((JList)resultSequence).sequence) {
@@ -468,8 +474,12 @@ public class Jsonata {
                 result = environment.base.createSequence();
                 ((JList)result).tupleStream = true;
                 for(var ss = 0; ss < ((List)sorted).size(); ss++) {
-                    var tuple = Map.of("@", sorted.get(ss),
-                    expr.index, ss);
+                    // Java: Map.of allows neither null (no index variable) nor later changes by the stages
+                    Map tuple = new LinkedHashMap<>();
+                    tuple.put("@", sorted.get(ss));
+                    if (expr.index!=null) {
+                        tuple.put(expr.index, ss);
+                    }
                     result.add(tuple);
                 }
             }
@@ -547,13 +557,13 @@ public class Jsonata {
             input = environment.base.createSequence(input == null ? Utils.NONE : input);
         }
         if (predicate.type.equals("number")) {
-            var index = ((Number)predicate.value).intValue();  // round it down - was Math.floor
+            var index = Math.floor(((Number)predicate.value).doubleValue());  // round it down
             if (index < 0) {
                 // count in from end of array
                 index = ((List)input).size() + index;
             }
             if (0<=index && index<((List)input).size()) {
-                var item = ((List)input).get(index);
+                var item = ((List)input).get((int)index);
                 // Preserve JSON null at this index (vs. out-of-bounds, which is undefined)
                 if (item == null) {
                     item = NULL_VALUE;
@@ -566,7 +576,7 @@ public class Jsonata {
             }
         } else {
             // the position selected by the predicate, while it evaluates to the same number for every item
-            Integer position = null;
+            Double position = null;
             var samePosition = true;
             for (int index = 0; index < ((List)input).size(); index++) {
                 var item = ((List)input).get(index);
@@ -585,7 +595,7 @@ public class Jsonata {
                 if (Utils.isArrayOfNumbers(res)) {
                 for (Object ires : ((List)res)) {
                         // round it down
-                        var ii = ((Number)ires).intValue(); // Math.floor(ires);
+                        var ii = Math.floor(((Number)ires).doubleValue());
                         if (ii < 0) {
                             // count in from end of array
                             ii = ((List)input).size() + ii;
@@ -639,7 +649,7 @@ public class Jsonata {
             } catch(Exception err) {
             if (!(err instanceof JException))
                 throw new JException("Unexpected", expr.position);
-                //err.position = expr.position;
+                ((JException)err).location = expr.position;
                 //err.token = op;
                 throw (JException)err;
             }
@@ -678,7 +688,8 @@ public class Jsonata {
                 throw new JException("Unexpected operator "+op, expr.position);
             }
         } catch(Exception err) {
-            //err.position = expr.position;
+            if (err instanceof JException)
+                ((JException)err).location = expr.position;
             //err.token = op;
             throw err;
         }
@@ -709,8 +720,8 @@ public class Jsonata {
                         "D1002",
                         //stack: (new Error()).stack,
                         expr.position,
-                        expr.value,
-                        result
+                        result,
+                        expr.value
                     );
                 }
                 break;
@@ -938,20 +949,12 @@ public class Jsonata {
             return false;
         }
 
-        // JSON might come with integers,
-        // convert all to double...
-        // FIXME: semantically OK?
-        if (lhs instanceof Number)
-            lhs = ((Number)lhs).doubleValue();
-        if (rhs instanceof Number)
-            rhs = ((Number)rhs).doubleValue();
-
         switch (op) {
             case "=":
-                result = lhs.equals(rhs); // isDeepEqual(lhs, rhs);
+                result = Utils.isDeepEqual(lhs, rhs);
                 break;
             case "!=":
-                result = !lhs.equals(rhs); // !isDeepEqual(lhs, rhs);
+                result = !Utils.isDeepEqual(lhs, rhs);
                 break;
         }
         return result;
@@ -975,7 +978,7 @@ public class Jsonata {
         if (!lcomparable || !rcomparable) {
             throw new JException(
                 "T2010",
-                0, //position,
+                -1, // set in evaluateBinary
                 //stack: (new Error()).stack,
                 op, lhs!=null ? lhs : rhs
             );
@@ -999,10 +1002,11 @@ public class Jsonata {
 
             throw new JException(
                 "T2009",
-                0, // location?
+                -1, // set in evaluateBinary
                 // stack: (new Error()).stack,
                 lhs,
-                rhs
+                rhs,
+                op
             );
         }
 
@@ -1046,8 +1050,9 @@ public class Jsonata {
         }
 
         for(var i = 0; i < ((List)rhs).size(); i++) {
-            Object tmp = evaluateEqualityExpression(lhs, ((List)rhs).get(i), "=");
-            if (Boolean.TRUE.equals(tmp)) {
+            Object item = ((List)rhs).get(i);
+            // JS uses ===, so maps and lists are only equal if they are the same object
+            if (lhs instanceof Map || lhs instanceof List ? lhs == item : Utils.isDeepEqual(lhs, item)) {
                 result = true;
                 break;
             }
@@ -1130,7 +1135,8 @@ public class Jsonata {
 
         // if the array is empty, add an undefined entry to enable literal JSON object to be generated
         if (input.isEmpty() && !reduce) {
-            input.add(null);
+            // Java: use a new list, the input might be immutable and belongs to the caller
+            input = environment.base.createSequence(null);
         }
 
         for(var itemIndex = 0; itemIndex < input.size(); itemIndex++) {
@@ -1240,14 +1246,14 @@ public class Jsonata {
     Object evaluateRangeExpression(Object lhs, Object rhs) {
         Object result = null;
 
-        if (lhs != null && (!(lhs instanceof Long) && !(lhs instanceof Integer))) {
+        if (lhs != null && !Utils.isInteger(lhs)) {
             throw new JException("T2003",
                 //stack: (new Error()).stack,
                 -1,
                 lhs
             );
         }
-        if (rhs != null && (!(rhs instanceof Long) && !(rhs instanceof Integer))) {
+        if (rhs != null && !Utils.isInteger(rhs)) {
             throw new JException("T2004",
             //stack: (new Error()).stack,
             -1,
@@ -1260,7 +1266,7 @@ public class Jsonata {
             return result;
         }
 
-        long _lhs = ((Number)lhs).longValue(), _rhs = ((Number)rhs).longValue();
+        long _lhs = Utils.convertNumber((Number)lhs).longValue(), _rhs = Utils.convertNumber((Number)rhs).longValue();
 
         if (_lhs > _rhs) {
             // if the lhs is greater than the rhs, return undefined
@@ -1271,14 +1277,14 @@ public class Jsonata {
         // this is an implementation defined limit to protect against
         // memory and performance issues.  This value may increase in the future.
         var size = _rhs - _lhs + 1;
-        if(size > 1e7) {
+        if(size > 1e7 || size <= 0) { // <= 0: overflow
             throw new JException("D2014",
                 //stack: (new Error()).stack,
                 -1,
                 size
             );
         }
-        if(environment.base.options!=null && size > environment.base.options.sequence) {
+        if(environment.base.options!=null && environment.base.options.sequence!=null && size > environment.base.options.sequence) {
             throw new JException("D2015",
                 -1,
                 size
@@ -1625,7 +1631,7 @@ public class Jsonata {
     }
 
     boolean isFunctionLike(Object o) {
-        return Utils.isFunction(o) || Functions.isLambda(o) || (o instanceof Pattern);
+        return Utils.isFunction(o) || Functions.isLambda(o) || (o instanceof JLambda) || (o instanceof Pattern);
     }
      
     final static ThreadLocal<Jsonata> current = new ThreadLocal<>();
@@ -1721,7 +1727,8 @@ public class Jsonata {
              }
              result = /* await */ apply(proc, evaluatedArgs, input, environment);
          } catch (JException jex) {
-            if (jex.location<0) {
+            // Java: a JFunction has no position, so the check of applyInner is done here
+            if (jex.location<0 || proc instanceof JFunction) {
                 // add the position field to the error
                 jex.location = expr.position;
             }
@@ -1729,13 +1736,8 @@ public class Jsonata {
                 // and the Object identifier
                 jex.current = expr.token;
             }
-            if ("T0410".equals(jex.error) && jex.expected==null) {
-                // like jsonata-js: name the function as it was called (registered name or variable name)
-                JException named = new JException("T0410", jex.location, jex.current, procName);
-                named.setStackTrace(jex.getStackTrace());
-                throw named;
-            }
-            throw jex;
+            // like jsonata-js: name the function as it was called (registered name or variable name)
+            throw jex.withFunctionName(procName);
          } catch (Exception err) {
             if (!(err instanceof RuntimeException))
                 throw new RuntimeException(err);
@@ -1772,7 +1774,15 @@ public class Jsonata {
                     evaluatedArgs.add(/* await */ evaluate(((Symbol)((Symbol)result).body).arguments.get(ii), ((Symbol)result).input, ((Symbol)result).environment));
             }
 
-            result = /* await */ applyInner(next, evaluatedArgs, input, environment);
+            try {
+                result = /* await */ applyInner(next, evaluatedArgs, input, environment);
+            } catch (JException jex) {
+                // Java: a JFunction has no position and token, so set them here
+                if (next instanceof JFunction)
+                    jex.location = ((Symbol)((Symbol)result).body).procedure.position;
+                throw "variable".equals(((Symbol)((Symbol)result).body).procedure.type) ?
+                    jex.withFunctionName(((Symbol)((Symbol)result).body).procedure.value) : jex;
+            }
         }
         return result;
     }
@@ -1836,7 +1846,14 @@ public class Jsonata {
                     result = ((Fn1)proc).apply(_args.size() <= 0 ? null : _args.get(0));
                 } else if (proc instanceof Fn2) {
                     result = ((Fn2)proc).apply(_args.size() <= 0 ? null : _args.get(0), _args.size() <= 1 ? null :_args.get(1));
+                } else {
+                    // Fn3 to Fn8 and FnVarArgs, missing arguments are null
+                    _args = new ArrayList<>(_args);
+                    while (_args.size() < ((JLambda)proc).getNumberOfArgs())
+                        _args.add(null);
+                    result = new JFunction((JLambda)proc, null).call(input, _args);
                 }
+                result = Utils.convertToNullValues(result);
              } else if (proc instanceof Pattern) {
                 List _res = new ArrayList<>();
                 for (Object s : (List)validatedArgs) {
@@ -1854,7 +1871,7 @@ public class Jsonata {
              } else {
                 log.warning("Proc not found "+proc);
                  throw new JException(
-                     "T1006", 0
+                     "T1006", -1
                      //stack: (new Error()).stack
                  );
              }
@@ -1863,22 +1880,42 @@ public class Jsonata {
             //      if (typeof err.token == "undefined" && typeof proc.token !== "undefined") {
             //          err.token = proc.token;
             //      }
-            //      err.position = proc.position;
             //  }
+             if (proc instanceof Symbol && ((Symbol)proc).position != 0)
+                 err.location = ((Symbol)proc).position;
              throw err;
          }
          return result;
      }
 
     private static Map regexClosure(Matcher matcher) {
-        if (matcher.find()) {
-            String group = matcher.group();
+        return regexClosure(matcher, 0);
+    }
+
+    /**
+     * Returns the next match starting at fromIndex, in the format of jsonata-js evaluateRegex:
+     * match, start, end, groups (capture groups only) and next
+     */
+    private static Map regexClosure(Matcher matcher, int fromIndex) {
+        if (matcher.find(fromIndex)) {
+            int end = matcher.end();
+            List<String> groups = new ArrayList<>();
+            for (int g = 1; g <= matcher.groupCount(); g++)
+                groups.add(matcher.group(g));
             return Map.of(
-                    "match", group,
+                    "match", matcher.group(),
                     "start", matcher.start(),
-                    "end", matcher.end(),
-                    "groups", List.of(group),
-                    "next", (Fn0<Map>) () -> regexClosure(matcher)
+                    "end", end,
+                    "groups", groups,
+                    "next", (Fn0<Map>) () -> {
+                        if (end >= matcher.regionEnd())
+                            return null;
+                        Map next = regexClosure(matcher, end);
+                        if (next != null && "".equals(next.get("match")))
+                            // matches zero length string; this will never progress
+                            throw new JException("D1004", -1, matcher.pattern().pattern());
+                        return next;
+                    }
             );
         } else {
             return null;
@@ -2329,7 +2366,7 @@ public class Jsonata {
         public Object call(Object input, List args) {
             try {
                 if (function!=null) {
-                    return function.call(input, args);
+                    return Utils.convertToNullValues(function.call(input, args));
                 } else {
                     return Functions.call(methodInstance, method, args);
                 }
@@ -2472,7 +2509,7 @@ public class Jsonata {
         put("S0205", "Unexpected token: {{token}}");
         put("S0206", "Unknown expression type: {{token}}");
         put("S0207", "Unexpected end of expression");
-        put("S0208", "Parameter {{value}} of Object definition must be a variable name (start with $)");
+        put("S0208", "Parameter {{value}} of function definition must be a variable name (start with $)");
         put("S0209", "A predicate cannot follow a grouping expression in a step");
         put("S0210", "Each step can only have one grouping expression");
         put("S0211", "The symbol {{token}} cannot be used as a unary operator");
@@ -2480,16 +2517,16 @@ public class Jsonata {
         put("S0213", "The literal value {{value}} cannot be used as a step within a path expression");
         put("S0214", "The right side of {{token}} must be a variable name (start with $)");
         put("S0215", "A context variable binding must precede any predicates on a step");
-        put("S0216", "A context variable binding must precede the \"order-by\" clause on a step");
-        put("S0217", "The object representing the \"parent\" cannot be derived from this expression");
+        put("S0216", "A context variable binding must precede the 'order-by' clause on a step");
+        put("S0217", "The object representing the 'parent' cannot be derived from this expression");
         put("S0301", "Empty regular expressions are not allowed");
         put("S0302", "No terminating / in regular expression");
         put("S0402", "Choice groups containing parameterized types are not supported");
         put("S0401", "Type parameters can only be applied to functions and arrays");
         put("S0500", "Attempted to evaluate an expression containing syntax error(s)");
-        put("T0410", "Argument {{index}} of Object {{token}} does not match Object signature");
-        put("T0411", "Context value is not a compatible type with argument {{index}} of Object {{token}}");
-        put("T0412", "Argument {{index}} of Object {{token}} must be an array of {{type}}");
+        put("T0410", "Argument {{index}} of function {{token}} does not match function signature");
+        put("T0411", "Context value is not a compatible type with argument {{index}} of function {{token}}");
+        put("T0412", "Argument {{index}} of function {{token}} must be an array of {{type}}");
         put("D1001", "Number out of range: {{value}}");
         put("D1002", "Cannot negate a non-numeric value: {{value}}");
         put("T1003", "Key in object structure must evaluate to a string; got: {{value}}");
@@ -2499,7 +2536,7 @@ public class Jsonata {
         put("T1007", "Attempted to partially apply a non-function. Did you mean ${{{token}}}?");
         put("T1008", "Attempted to partially apply a non-function");
         put("D1009", "Multiple key definitions evaluate to same key: {{value}}");
-        put("T1010", "The matcher Object argument passed to Object {{token}} does not return the correct object structure");
+        put("T1010", "The matcher function argument passed to function {{token}} does not return the correct object structure");
         put("D1011", "Stack overflow. Check for non-terminating recursive function.  Consider rewriting as tail-recursive");
         put("D1012", "Evaluation timeout after {{value}} milliseconds. Check for infinite loop");
         put("T2001", "The left side of the {{token}} operator must evaluate to a number");
@@ -2507,7 +2544,7 @@ public class Jsonata {
         put("T2003", "The left side of the range operator (..) must evaluate to an integer");
         put("T2004", "The right side of the range operator (..) must evaluate to an integer");
         put("D2005", "The left side of := must be a variable name (start with $)");  // defunct - replaced by S0212 parser error
-        put("T2006", "The right side of the Object application operator ~> must be a function");
+        put("T2006", "The right side of the function application operator ~> must be a function");
         put("T2007", "Type mismatch when comparing values {{value}} and {{value2}} in order-by clause");
         put("T2008", "The expressions within an order-by clause must evaluate to numeric or string values");
         put("T2009", "The values {{value}} and {{value2}} either side of operator {{token}} must be of the same data type");
@@ -2518,45 +2555,45 @@ public class Jsonata {
         put("D2014", "The size of the sequence allocated by the range operator (..) must not exceed 1e7.  Attempted to allocate {{value}}.");
         put("D2015", "The maximum sequence length of {{value}} was exceeded.");
         put("D2016", "The size of the string requested by the $pad function must not exceed 1e7.  Attempted to allocate {{value}}.");
-        put("D3001", "Attempting to invoke string Object on Infinity or NaN");
-        put("D3010", "Second argument of replace Object cannot be an empty string");
-        put("D3011", "Fourth argument of replace Object must evaluate to a positive number");
+        put("D3001", "Attempting to invoke string function on Infinity or NaN");
+        put("D3010", "Second argument of replace function cannot be an empty string");
+        put("D3011", "Fourth argument of replace function must evaluate to a positive number");
         put("D3012", "Attempted to replace a matched string with a non-string value");
-        put("D3020", "Third argument of split Object must evaluate to a positive number");
+        put("D3020", "Third argument of split function must evaluate to a positive number");
         put("D3030", "Unable to cast value to a number: {{value}}");
-        put("D3040", "Third argument of match Object must evaluate to a positive number");
-        put("D3050", "The second argument of reduce Object must be a Object with at least two arguments");
-        put("D3060", "The sqrt Object cannot be applied to a negative number: {{value}}");
-        put("D3061", "The power Object has resulted in a value that cannot be represented as a JSON number: base={{value}}, exponent={{exp}}");
-        put("D3070", "The single argument form of the sort Object can only be applied to an array of strings or an array of numbers.  Use the second argument to specify a comparison function");
+        put("D3040", "Third argument of match function must evaluate to a positive number");
+        put("D3050", "The second argument of reduce function must be a function with at least two arguments");
+        put("D3060", "The sqrt function cannot be applied to a negative number: {{value}}");
+        put("D3061", "The power function has resulted in a value that cannot be represented as a JSON number: base={{value}}, exponent={{exp}}");
+        put("D3070", "The single argument form of the sort function can only be applied to an array of strings or an array of numbers.  Use the second argument to specify a comparison function");
         put("D3080", "The picture string must only contain a maximum of two sub-pictures");
-        put("D3081", "The sub-picture must not contain more than one instance of the \"decimal-separator\" character");
-        put("D3082", "The sub-picture must not contain more than one instance of the \"percent\" character");
-        put("D3083", "The sub-picture must not contain more than one instance of the \"per-mille\" character");
-        put("D3084", "The sub-picture must not contain both a \"percent\" and a \"per-mille\" character");
-        put("D3085", "The mantissa part of a sub-picture must contain at least one character that is either an \"optional digit character\" or a member of the \"decimal digit family\"");
+        put("D3081", "The sub-picture must not contain more than one instance of the 'decimal-separator' character");
+        put("D3082", "The sub-picture must not contain more than one instance of the 'percent' character");
+        put("D3083", "The sub-picture must not contain more than one instance of the 'per-mille' character");
+        put("D3084", "The sub-picture must not contain both a 'percent' and a 'per-mille' character");
+        put("D3085", "The mantissa part of a sub-picture must contain at least one character that is either an 'optional digit character' or a member of the 'decimal digit family'");
         put("D3086", "The sub-picture must not contain a passive character that is preceded by an active character and that is followed by another active character");
-        put("D3087", "The sub-picture must not contain a \"grouping-separator\" character that appears adjacent to a \"decimal-separator\" character");
-        put("D3088", "The sub-picture must not contain a \"grouping-separator\" at the end of the integer part");
-        put("D3089", "The sub-picture must not contain two adjacent instances of the \"grouping-separator\" character");
-        put("D3090", "The integer part of the sub-picture must not contain a member of the \"decimal digit family\" that is followed by an instance of the \"optional digit character\"");
-        put("D3091", "The fractional part of the sub-picture must not contain an instance of the \"optional digit character\" that is followed by a member of the \"decimal digit family\"");
-        put("D3092", "A sub-picture that contains a \"percent\" or \"per-mille\" character must not contain a character treated as an \"exponent-separator\"");
-        put("D3093", "The exponent part of the sub-picture must comprise only of one or more characters that are members of the \"decimal digit family\"");
-        put("D3100", "The radix of the formatBase Object must be between 2 and 36.  It was given {{value}}");
-        put("D3110", "The argument of the toMillis Object must be an ISO 8601 formatted timestamp. Given {{value}}");
-        put("D3120", "Syntax error in expression passed to Object eval: {{value}}");
-        put("D3121", "Dynamic error evaluating the expression passed to Object eval: {{value}}");
+        put("D3087", "The sub-picture must not contain a 'grouping-separator' character that appears adjacent to a 'decimal-separator' character");
+        put("D3088", "The sub-picture must not contain a 'grouping-separator' at the end of the integer part");
+        put("D3089", "The sub-picture must not contain two adjacent instances of the 'grouping-separator' character");
+        put("D3090", "The integer part of the sub-picture must not contain a member of the 'decimal digit family' that is followed by an instance of the 'optional digit character'");
+        put("D3091", "The fractional part of the sub-picture must not contain an instance of the 'optional digit character' that is followed by a member of the 'decimal digit family'");
+        put("D3092", "A sub-picture that contains a 'percent' or 'per-mille' character must not contain a character treated as an 'exponent-separator'");
+        put("D3093", "The exponent part of the sub-picture must comprise only of one or more characters that are members of the 'decimal digit family'");
+        put("D3100", "The radix of the formatBase function must be between 2 and 36.  It was given {{value}}");
+        put("D3110", "The argument of the toMillis function must be an ISO 8601 formatted timestamp. Given {{value}}");
+        put("D3120", "Syntax error in expression passed to function eval: {{value}}");
+        put("D3121", "Dynamic error evaluating the expression passed to function eval: {{value}}");
         put("D3130", "Formatting or parsing an integer as a sequence starting with {{value}} is not supported by this implementation");
         put("D3131", "In a decimal digit pattern, all digits must be from the same decimal group");
         put("D3132", "Unknown component specifier {{value}} in date/time picture string");
-        put("D3133", "The \"name\" modifier can only be applied to months and days in the date/time picture string, not {{value}}");
+        put("D3133", "The 'name' modifier can only be applied to months and days in the date/time picture string, not {{value}}");
         put("D3134", "The timezone integer format specifier cannot have more than four digits");
-        put("D3135", "No matching closing bracket \"]\" in date/time picture string");
+        put("D3135", "No matching closing bracket ']' in date/time picture string");
         put("D3136", "The date/time picture string is missing specifiers required to parse the timestamp");
         put("D3137", "{{{message}}}");
-        put("D3138", "The $single() Object expected exactly 1 matching result.  Instead it matched more.");
-        put("D3139", "The $single() Object expected exactly 1 matching result.  Instead it matched 0.");
+        put("D3138", "The $single() function expected exactly 1 matching result.  Instead it matched more.");
+        put("D3139", "The $single() function expected exactly 1 matching result.  Instead it matched 0.");
         put("D3140", "Malformed URL passed to ${{{functionName}}}(): {{value}}");
         put("D3141", "{{{message}}}");
      }};
@@ -2740,13 +2777,16 @@ public class Jsonata {
             // the variable bindings have been passed in - create a frame to hold these
             exec_env = createFrame(environment);
             for (var v : bindings.bindings.keySet()) {
-                exec_env.bind(v, bindings.lookup(v));
+                exec_env.bind(v, Utils.convertToNullValues(bindings.lookup(v)));
             }
         } else {
             // Java: always use a per evaluation frame, so that concurrent evaluations
             // of the same expression do not overwrite each other's timestamp
             exec_env = createFrame(environment);
         }
+        // Java: null inside the input is JSON null, not undefined
+        input = Utils.convertToNullValues(input);
+
         // put the input document into the environment as the root object
         exec_env.bind("$", input);
 
@@ -2785,10 +2825,12 @@ public class Jsonata {
     }
 
     public void assign(String name, Object value) {
-        environment.bind(name, value);
+        environment.bind(name, Utils.convertToNullValues(value));
     }
     
     public void registerFunction(String name, JFunction implementation) {
+        if (implementation.functionName == null)
+            implementation.functionName = name; // for error messages
         environment.bind(name, implementation);
     }
 
@@ -2806,6 +2848,20 @@ public class Jsonata {
 
     public List<Exception> getErrors() {
         return errors;
+    }
+
+    /**
+     * Returns a read-only view of the parsed tree of this expression, for inspecting an expression without
+     * evaluating it.
+     *
+     * <p><b>Experimental:</b> node types and tree shape follow jsonata-js internals and may change in any
+     * release.
+     *
+     * @return the root node of the parsed expression
+     * @see AstNode
+     */
+    public AstNode ast() {
+        return AstNode.wrap(ast);
     }
 
     final static ThreadLocal<Parser> _parser = new ThreadLocal<>();

@@ -173,10 +173,149 @@ public class StringTest {
     Assertions.assertEquals("😀---", jsonata("$pad('😀', 4, '-')").evaluate(null));
   }
 
+  /**
+   * $encodeUrl works like encodeURI of JavaScript
+   */
+  @Test
+  public void encodeUrlTest() {
+    Jsonata expr = jsonata("$encodeUrl($)");
+    // without a query
+    Assertions.assertEquals("https://example.com/my%20report.pdf", expr.evaluate("https://example.com/my report.pdf"));
+    Assertions.assertEquals("/api/items/a%20b", expr.evaluate("/api/items/a b"));
+    // path, query and fragment
+    Assertions.assertEquals("https://example.com/search?q=hello%20world", expr.evaluate("https://example.com/search?q=hello world"));
+    Assertions.assertEquals("https://example.com/a%20b?q=1#part%202", expr.evaluate("https://example.com/a b?q=1#part 2"));
+    Assertions.assertEquals("https://example.com/items?$filter=name%20eq%20'x'", expr.evaluate("https://example.com/items?$filter=name eq 'x'"));
+    // the query is also a part of the host name
+    Assertions.assertEquals("https://example.com/?e", expr.evaluate("https://example.com/?e"));
+    // these characters stay as they are, all others are encoded
+    String same = "AZaz09;,/?:@&=+$-_.!~*'()#";
+    Assertions.assertEquals(same, expr.evaluate(same));
+    Assertions.assertEquals("%20%22%25%3C%3E%5B%5C%5D%5E%60%7B%7C%7D%C3%A9%F0%9F%98%80", expr.evaluate(" \"%<>[\\]^`{|}é😀"));
+  }
+
+  /**
+   * $decodeUrl works like decodeURI of JavaScript
+   */
+  @Test
+  public void decodeUrlTest() {
+    Jsonata expr = jsonata("$decodeUrl($)");
+    Assertions.assertEquals("https://example.com/a b?q=é", expr.evaluate("https://example.com/a%20b?q=%C3%A9"));
+    // a plus sign is no space
+    Assertions.assertEquals("https://example.com/?q=a+b", expr.evaluate("https://example.com/?q=a+b"));
+    // reserved characters stay encoded
+    Assertions.assertEquals("https://example.com/?q=a%26b c%3dd", expr.evaluate("https://example.com/?q=a%26b%20c%3dd"));
+    String same = "%3B%2C%2F%3F%3A%40%26%3D%2B%24%23";
+    Assertions.assertEquals(same, expr.evaluate(same));
+    Assertions.assertEquals("100% '%2F", expr.evaluate("100%25%20%27%252F"));
+  }
+
+  @Test
+  public void decodeUrlComponentTest() {
+    Jsonata expr = jsonata("$decodeUrlComponent($)");
+    Assertions.assertEquals("a+b", expr.evaluate("a+b"));
+    Assertions.assertEquals("a+b c&d", expr.evaluate("a%2Bb%20c%26d"));
+    Assertions.assertEquals("1 + 1 = 2", jsonata("$decodeUrlComponent($encodeUrlComponent($))").evaluate("1 + 1 = 2"));
+    Assertions.assertEquals("%2F/€", expr.evaluate("%252F%2f%E2%82%AC"));
+  }
+
+  /**
+   * Malformed input throws D3140 like jsonata-js
+   */
+  @Test
+  public void malformedUrlTest() {
+    for (String fn : new String[] {"$decodeUrl", "$decodeUrlComponent"})
+      for (String s : new String[] {"%zz", "%", "a%2", "%C3", "%C3%2F", "%E0%A4%A", "%FF", "%C0%AF", "%ED%A0%80", "%%26", "%\u0663\u0663"}) {
+        JException ex = Assertions.assertThrows(JException.class, () -> jsonata(fn + "($)").evaluate(s), fn + " " + s);
+        Assertions.assertEquals("D3140", ex.getError(), fn + " " + s);
+      }
+    for (String fn : new String[] {"$encodeUrl", "$encodeUrlComponent"})
+      for (String s : new String[] {"\uDC00", "a\uDC00b", "\uD83D", "\uD83Da", "\uDE00\uD83D"}) {
+        JException ex = Assertions.assertThrows(JException.class, () -> jsonata(fn + "($)").evaluate(s), fn);
+        Assertions.assertEquals("D3140", ex.getError(), fn);
+      }
+    // a valid surrogate pair is fine
+    Assertions.assertEquals("%F0%9F%98%80", jsonata("$encodeUrl($)").evaluate("😀"));
+  }
+
   @Test
   public void testFieldnameWithSpecialChar() {
     Jsonata expr = jsonata("$ ~> |$|{}|");
     Object o = Map.of("a\nb", "c\nd");
     Assertions.assertEquals(o, expr.evaluate(o));
+  }
+
+  /**
+   * With a limit, a string pattern is literal text, just like without one
+   */
+  @Test
+  public void replaceLimitLiteralTest() {
+    Assertions.assertEquals("axa", jsonata("$replace('a.a', '.', 'x', 1)").evaluate(null));
+    Assertions.assertEquals("axb", jsonata("$replace('a(b', '(', 'x', 1)").evaluate(null));
+    Assertions.assertEquals("a$0c", jsonata("$replace('abc', 'b', '$0', 1)").evaluate(null));
+    Assertions.assertEquals("a$1c", jsonata("$replace('abc', 'b', '$1', 1)").evaluate(null));
+  }
+
+  /**
+   * Inserted text must not be replaced again
+   */
+  @Test
+  public void replaceLimitSinglePassTest() {
+    for (String pattern : new String[] {"'a'", "/a/"}) {
+      Assertions.assertEquals("aba", jsonata("$replace('aba', " + pattern + ", 'ba', 0)").evaluate(null));
+      Assertions.assertEquals("baba", jsonata("$replace('aba', " + pattern + ", 'ba', 1)").evaluate(null));
+      Assertions.assertEquals("babba", jsonata("$replace('aba', " + pattern + ", 'ba', 2)").evaluate(null));
+      Assertions.assertEquals("babba", jsonata("$replace('aba', " + pattern + ", 'ba', 9)").evaluate(null));
+      Assertions.assertEquals("babba", jsonata("$replace('aba', " + pattern + ", 'ba')").evaluate(null));
+    }
+    // anchors refer to the original string
+    Assertions.assertEquals("aa", jsonata("$replace('aaa', /^a/, '', 2)").evaluate(null));
+  }
+
+  @Test
+  public void replaceLimitGroupsTest() {
+    Assertions.assertEquals("[a][b]c", jsonata("$replace('abc', /(\\w)/, '[$1]', 2)").evaluate(null));
+    // a group that does not exist is replaced by an empty string
+    Assertions.assertEquals("[][]c", jsonata("$replace('abc', /\\w/, '[$1]', 2)").evaluate(null));
+  }
+
+  @Test
+  public void replaceLimitFunctionTest() {
+    Assertions.assertEquals("zb", jsonata("$replace('ab', /a/, function($m){'z'}, 1)").evaluate(null));
+    Assertions.assertEquals("<a><b>c", jsonata("$replace('abc', /(\\w)/, function($m){'<' & $m.groups[0] & '>'}, 2)").evaluate(null));
+  }
+
+  @Test
+  public void replaceNegativeLimitTest() {
+    JException ex = Assertions.assertThrows(JException.class, () -> jsonata("$replace('ababab', /ab/, 'x', -1)").evaluate(null));
+    Assertions.assertEquals("D3011", ex.getError());
+  }
+
+  /**
+   * In the replacement of a regex, only $ followed by a digit and $$ are special
+   */
+  @Test
+  public void replaceDollarTest() {
+    String[][] tests = {
+      // replacement, expected
+      {"$$", "a$c"}, {"x$$", "ax$c"}, {"$$x", "a$xc"}, {"$$$$", "a$$c"}, {"$$$", "a$$c"},
+      {"$", "a$c"}, {"x$", "ax$c"}, {"$a$b", "a$a$bc"}, {"$^", "a$^c"}, {"$<", "a$<c"}, {"$<x>", "a$<x>c"},
+      {"$1", "abc"}, {"$1$$", "ab$c"}, {"$$1", "a$1c"}, {"$$$1", "a$bc"}, {"$0$1$2", "abbc"}, {"$12", "ab2c"},
+      {"$$5 $5", "a$5 c"},
+      {"\\", "a\\c"}, {"x\\y", "ax\\yc"}, {"\\$", "a\\$c"}, {"\\$1", "a\\bc"},
+    };
+    for (String[] t : tests) {
+      Assertions.assertEquals(t[1], jsonata("$replace('abc', /(b)/, $)").evaluate(t[0]), t[0]);
+      Assertions.assertEquals(t[1], jsonata("$replace('abc', /(b)/, $, 1)").evaluate(t[0]), t[0]);
+    }
+  }
+
+  /**
+   * The result of a replacement function is literal text
+   */
+  @Test
+  public void replaceFunctionDollarTest() {
+    for (String s : new String[] {"$", "$$", "$0", "$1", "$x", "\\", "\\$"})
+      Assertions.assertEquals("a" + s + "c", jsonata("($r := $; $replace('abc', /(b)/, function($m){$r}))").evaluate(s), s);
   }
 }

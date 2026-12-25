@@ -17,10 +17,12 @@
  */
 package com.dashjoin.jsonata;
 
+import java.math.BigInteger;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,10 +40,17 @@ public class Utils {
             double d = ((Number)v).doubleValue();
             isNum = !Double.isNaN(d);
             if (isNum && !Double.isFinite(d)) {
-                throw new JException("D1001", 0, v);
+                throw new JException("D1001", -1, v);
             }
         }
         return isNum;
+    }
+
+    /**
+     * Number.isInteger of JavaScript: whole number of any type, e.g. also Double 3.0
+     */
+    static boolean isInteger(Object v) {
+        return v instanceof Number && ((Number)v).doubleValue() % 1 == 0; // NaN for NaN and Infinity
     }
 
     public static boolean isArrayOfStrings(Object v) {
@@ -190,15 +199,67 @@ public class Utils {
     }
 
     public static void checkUrl(String str) {
-      boolean isHigh = false;
-      for ( int i=0; i<str.length(); i++) {
-        boolean wasHigh = isHigh;
-        isHigh = Character.isHighSurrogate(str.charAt(i));
-        if (wasHigh && isHigh)
-          throw new JException("Malformed URL", i);
+      checkUrl(str, "encodeUrl");
+    }
+
+    /**
+     * Throws D3140 if str contains an unpaired surrogate, like encodeURI of JavaScript
+     */
+    public static void checkUrl(String str, String functionName) {
+      for (int i = 0; i < str.length(); i++) {
+        char c = str.charAt(i);
+        if (Character.isHighSurrogate(c) && i + 1 < str.length() && Character.isLowSurrogate(str.charAt(i + 1)))
+          i++;
+        else if (Character.isSurrogate(c))
+          throw new JException("D3140", -1, functionName, str);
       }
-      if (isHigh)
-        throw new JException("Malformed URL", 0);
+    }
+
+    /**
+     * Converts all Java nulls inside the given map or list to {@link Jsonata#NULL_VALUE}.
+     * This is the counterpart of {@link #convertNulls(Object)} for data entering the engine,
+     * where Java null means undefined and NULL_VALUE means JSON null.
+     *
+     * If the given object itself is null, it is returned as is (undefined).
+     * The given object is not modified, only maps and lists that contain a null are copied.
+     *
+     * @param val Object which might contain nulls
+     * @return The object with nested nulls replaced with NULL_VALUE
+     */
+    @SuppressWarnings("unchecked")
+    public static Object convertToNullValues(Object val) {
+        if (val instanceof Map) {
+            Map<Object, Object> map = (Map<Object, Object>)val;
+            Map<Object, Object> copy = null;
+            for (Entry<Object, Object> e : map.entrySet()) {
+                Object v = e.getValue();
+                Object l = v == null ? Jsonata.NULL_VALUE : convertToNullValues(v);
+                if (l != v) {
+                    if (copy == null)
+                        copy = new LinkedHashMap<>(map);
+                    copy.put(e.getKey(), l);
+                }
+            }
+            return copy != null ? copy : map;
+        }
+        if (val instanceof RangeList)
+            return val; // only contains numbers
+        if (val instanceof List) {
+            List<Object> list = (List<Object>)val;
+            List<Object> copy = null;
+            int i = 0;
+            for (Object v : list) {
+                Object l = v == null ? Jsonata.NULL_VALUE : convertToNullValues(v);
+                if (l != v) {
+                    if (copy == null) // clone keeps the flags of a JList
+                        copy = list instanceof JList ? (List<Object>)((JList<Object>)list).clone() : new ArrayList<>(list);
+                    copy.set(i, l);
+                }
+                i++;
+            }
+            return copy != null ? copy : list;
+        }
+        return val;
     }
 
     /**
@@ -244,6 +305,65 @@ public class Utils {
     }
 
     /**
+     * Compares two values like jsonata-js does. Numbers are equal if their values are equal,
+     * regardless of the Java type (Integer, Long, Double, ...), also inside lists and maps.
+     */
+    public static boolean isDeepEqual(Object lhs, Object rhs) {
+        if (lhs == rhs)
+            return true;
+        if (lhs instanceof Number && rhs instanceof Number)
+            return ((Number)lhs).doubleValue() == ((Number)rhs).doubleValue();
+        if (lhs instanceof List && rhs instanceof List) {
+            if (((List<?>)lhs).size() != ((List<?>)rhs).size())
+                return false;
+            Iterator<?> r = ((List<?>)rhs).iterator();
+            for (Object l : (List<?>)lhs)
+                if (!isDeepEqual(l, r.next()))
+                    return false;
+            return true;
+        }
+        if (lhs instanceof Map && rhs instanceof Map) {
+            Map<?, ?> r = (Map<?, ?>)rhs;
+            if (((Map<?, ?>)lhs).size() != r.size())
+                return false;
+            for (Entry<?, ?> e : ((Map<?, ?>)lhs).entrySet())
+                if (!r.containsKey(e.getKey()) || !isDeepEqual(e.getValue(), r.get(e.getKey())))
+                    return false;
+            return true;
+        }
+        return lhs != null && lhs.equals(rhs);
+    }
+
+    /**
+     * Converts a value to a key for hash based collections, so that equal numbers have
+     * the same key regardless of the Java type, also inside lists and maps.
+     * Large integers (e.g. Long IDs) stay exact.
+     */
+    static Object toKey(Object val) {
+        if (val instanceof Integer || val instanceof Long)
+            return ((Number)val).longValue();
+        if (val instanceof Number) {
+            double d = ((Number)val).doubleValue();
+            if (d % 1 == 0 && Math.abs(d) < 1L << 53)
+                return (long)d;
+            return val instanceof BigInteger ? val : (Object)d;
+        }
+        if (val instanceof List) {
+            List<Object> res = new ArrayList<>(((List<?>)val).size());
+            for (Object v : (List<?>)val)
+                res.add(toKey(v));
+            return res;
+        }
+        if (val instanceof Map) {
+            Map<Object, Object> res = new HashMap<>();
+            for (Entry<?, ?> e : ((Map<?, ?>)val).entrySet())
+                res.put(e.getKey(), toKey(e.getValue()));
+            return res;
+        }
+        return val;
+    }
+
+    /**
      * adapted from org.json.JSONObject https://github.com/stleary/JSON-java
      */
     public static void quote(String string, StringBuilder w) {
@@ -286,8 +406,9 @@ public class Utils {
               w.append("\\r");
               break;
           default:
-              if (c < ' ' || (c >= '\u0080' && c < '\u00a0')
-                      || (c >= '\u2000' && c < '\u2100')) {
+              // like JSON.stringify: escape control characters and lone surrogates
+              if (c < ' ' || (Character.isHighSurrogate(c) && (i + 1 == len || !Character.isLowSurrogate(string.charAt(i + 1))))
+                      || (Character.isLowSurrogate(c) && !Character.isHighSurrogate(b))) {
                   w.append("\\u");
                   hhhh = Integer.toHexString(c);
                   w.append("0000", 0, 4 - hhhh.length());
