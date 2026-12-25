@@ -4,6 +4,11 @@ import static com.dashjoin.jsonata.Jsonata.jsonata;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.List;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
 /**
@@ -62,5 +67,43 @@ public class NumberHandlingTest {
         assertFormat("14.0%", "0.14", "0.0%");
         assertFormat("2675\u2030", "2.675", "0\u2030");
         assertFormat("28.5%", "0.285", "0.0%");
+    }
+
+    static Object range(String expr, Object n) {
+        return jsonata(expr).evaluate(Map.of("n", n));
+    }
+
+    static void assertRangeError(String code, String expr, Object n) {
+        assertEquals(code, assertThrows(JException.class, () -> range(expr, n), expr + " " + n).getError(), expr + " " + n);
+    }
+
+    @Test
+    public void rangeAcceptsWholeNumbersOfAnyType() {
+        for (Object n : new Object[] { 3, 3L, 3.0, 3f, (short) 3, (byte) 3, new BigDecimal("3.0"), BigInteger.valueOf(3) }) {
+            assertEquals(List.of(1, 2, 3), range("[1..n]", n), n.getClass().getName());
+            assertEquals(List.of(3, 4), range("[n..4]", n), n.getClass().getName());
+        }
+        // custom functions
+        Jsonata expr = jsonata("[1..$f()]");
+        expr.registerFunction("f", () -> 3.0);
+        assertEquals(List.of(1, 2, 3), expr.evaluate(null));
+    }
+
+    @Test
+    public void rangeRejectsOtherValues() {
+        for (Object n : new Object[] { 1.5, 1.5f, new BigDecimal("1.5"), Double.NaN, Double.POSITIVE_INFINITY, "3", true }) {
+            assertRangeError("T2004", "[1..n]", n);
+            assertRangeError("T2003", "[n..4]", n);
+        }
+    }
+
+    @Test
+    public void rangeWithLargeNumbers() {
+        assertRangeError("D2014", "[1..n]", 1e20);
+        assertRangeError("D2014", "[1..n]", BigInteger.ONE.shiftLeft(64));
+        assertRangeError("D2014", "[n..1]", -1e20);
+        assertRangeError("D2014", "[-n..n]", 9e18);
+        assertRangeError("D2014", "[-n..n]", 1e20);
+        assertEquals(List.of(), range("[n..4]", 1e300));
     }
 }

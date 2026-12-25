@@ -46,6 +46,13 @@ public class Utils {
         return isNum;
     }
 
+    /**
+     * Number.isInteger of JavaScript: whole number of any type, e.g. also Double 3.0
+     */
+    static boolean isInteger(Object v) {
+        return v instanceof Number && ((Number)v).doubleValue() % 1 == 0; // NaN for NaN and Infinity
+    }
+
     public static boolean isArrayOfStrings(Object v) {
         boolean result = false;
         if (v instanceof Collection) {

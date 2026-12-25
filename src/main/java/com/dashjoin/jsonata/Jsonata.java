@@ -1228,14 +1228,14 @@ public class Jsonata {
     Object evaluateRangeExpression(Object lhs, Object rhs) {
         Object result = null;
 
-        if (lhs != null && (!(lhs instanceof Long) && !(lhs instanceof Integer))) {
+        if (lhs != null && !Utils.isInteger(lhs)) {
             throw new JException("T2003",
                 //stack: (new Error()).stack,
                 -1,
                 lhs
             );
         }
-        if (rhs != null && (!(rhs instanceof Long) && !(rhs instanceof Integer))) {
+        if (rhs != null && !Utils.isInteger(rhs)) {
             throw new JException("T2004",
             //stack: (new Error()).stack,
             -1,
@@ -1248,7 +1248,7 @@ public class Jsonata {
             return result;
         }
 
-        long _lhs = ((Number)lhs).longValue(), _rhs = ((Number)rhs).longValue();
+        long _lhs = Utils.convertNumber((Number)lhs).longValue(), _rhs = Utils.convertNumber((Number)rhs).longValue();
 
         if (_lhs > _rhs) {
             // if the lhs is greater than the rhs, return undefined
@@ -1259,7 +1259,7 @@ public class Jsonata {
         // this is an implementation defined limit to protect against
         // memory and performance issues.  This value may increase in the future.
         var size = _rhs - _lhs + 1;
-        if(size > 1e7) {
+        if(size > 1e7 || size <= 0) { // <= 0: overflow
             throw new JException("D2014",
                 //stack: (new Error()).stack,
                 -1,
