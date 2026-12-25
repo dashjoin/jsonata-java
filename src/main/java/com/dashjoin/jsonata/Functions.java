@@ -17,14 +17,16 @@
  */
 package com.dashjoin.jsonata;
 
+import java.io.ByteArrayOutputStream;
 import java.io.UnsupportedEncodingException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
-import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -987,7 +989,7 @@ public class Functions {
             return null;
         }
 
-        Utils.checkUrl(str);
+        Utils.checkUrl(str, "encodeUrlComponent");
         
         return URLEncoder.encode(str, StandardCharsets.UTF_8)
                             .replaceAll("\\+", "%20")
@@ -1009,7 +1011,7 @@ public class Functions {
             return null;
         }
 
-        Utils.checkUrl(str);
+        Utils.checkUrl(str, "encodeUrl");
         
         return encodeURI(str);
     }
@@ -1050,7 +1052,7 @@ public class Functions {
             return null;
         }
 
-        return decodeURIComponent(str);
+        return decodeURI(str, "decodeUrlComponent", false);
     }
 
     /**
@@ -1064,14 +1066,60 @@ public class Functions {
             return null;
         }
 
-        // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/decodeURI
-        // Escapes of the reserved characters ; , / ? : @ & = + $ # are kept
-        return decodeURIComponent(str.replaceAll("%(?=2[346BCFbcf]|3[ABDFabdf]|40)", "%25"));
+        return decodeURI(str, "decodeUrl", true);
     }
 
-    static String decodeURIComponent(String str) {
-        // URLDecoder is made for form data and would turn + into a space
-        return URLDecoder.decode(str.replace("+", "%2B"), StandardCharsets.UTF_8);
+    /**
+     * Decodes like decodeURI (keepReserved) or decodeURIComponent of JavaScript.
+     * Malformed escapes and invalid UTF-8 throw D3140. Unlike URLDecoder, + is no space.
+     */
+    static String decodeURI(String str, String functionName, boolean keepReserved) {
+        StringBuilder sb = new StringBuilder(str.length());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        int i = 0;
+        while (i < str.length()) {
+            char c = str.charAt(i);
+            if (c != '%') {
+                sb.append(c);
+                i++;
+                continue;
+            }
+            // a run of consecutive escapes is decoded as one UTF-8 byte sequence
+            bytes.reset();
+            while (i < str.length() && str.charAt(i) == '%') {
+                int b = i + 2 < str.length() ? hexByte(str.charAt(i + 1), str.charAt(i + 2)) : -1;
+                if (b < 0)
+                    throw new JException("D3140", i, functionName, str);
+                // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/decodeURI
+                // escapes of the reserved characters ; , / ? : @ & = + $ # are kept
+                if (keepReserved && b < 0x80 && ";,/?:@&=+$#".indexOf(b) >= 0)
+                    break;
+                bytes.write(b);
+                i += 3;
+            }
+            try {
+                sb.append(StandardCharsets.UTF_8.newDecoder()
+                    .decode(ByteBuffer.wrap(bytes.toByteArray())));
+            } catch (CharacterCodingException e) {
+                throw new JException("D3140", i, functionName, str);
+            }
+            if (i < str.length() && str.charAt(i) == '%') {
+                // the run stopped at a reserved escape, which is kept as it is
+                sb.append(str, i, i + 3);
+                i += 3;
+            }
+        }
+        return sb.toString();
+    }
+
+    static int hexByte(char hi, char lo) {
+        int h = hexDigit(hi), l = hexDigit(lo);
+        return h < 0 || l < 0 ? -1 : h * 16 + l;
+    }
+
+    static int hexDigit(char c) {
+        // ASCII only: Character.digit also accepts other digits such as fullwidth ones
+        return c < 0x80 ? Character.digit(c, 16) : -1;
     }
 
     public static List<String> split(String str, Object pattern, Number limit) {

@@ -190,15 +190,20 @@ public class Utils {
     }
 
     public static void checkUrl(String str) {
-      boolean isHigh = false;
-      for ( int i=0; i<str.length(); i++) {
-        boolean wasHigh = isHigh;
-        isHigh = Character.isHighSurrogate(str.charAt(i));
-        if (wasHigh && isHigh)
-          throw new JException("Malformed URL", i);
+      checkUrl(str, "encodeUrl");
+    }
+
+    /**
+     * Throws D3140 if str contains an unpaired surrogate, like encodeURI of JavaScript
+     */
+    public static void checkUrl(String str, String functionName) {
+      for (int i = 0; i < str.length(); i++) {
+        char c = str.charAt(i);
+        if (Character.isHighSurrogate(c) && i + 1 < str.length() && Character.isLowSurrogate(str.charAt(i + 1)))
+          i++;
+        else if (Character.isSurrogate(c))
+          throw new JException("D3140", i, functionName, str);
       }
-      if (isHigh)
-        throw new JException("Malformed URL", 0);
     }
 
     /**

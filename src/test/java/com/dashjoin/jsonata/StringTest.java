@@ -216,6 +216,26 @@ public class StringTest {
     Assertions.assertEquals("a+b", expr.evaluate("a+b"));
     Assertions.assertEquals("a+b c&d", expr.evaluate("a%2Bb%20c%26d"));
     Assertions.assertEquals("1 + 1 = 2", jsonata("$decodeUrlComponent($encodeUrlComponent($))").evaluate("1 + 1 = 2"));
+    Assertions.assertEquals("%2F/€", expr.evaluate("%252F%2f%E2%82%AC"));
+  }
+
+  /**
+   * Malformed input throws D3140 like jsonata-js
+   */
+  @Test
+  public void malformedUrlTest() {
+    for (String fn : new String[] {"$decodeUrl", "$decodeUrlComponent"})
+      for (String s : new String[] {"%zz", "%", "a%2", "%C3", "%C3%2F", "%E0%A4%A", "%FF", "%C0%AF", "%ED%A0%80", "%%26", "%\u0663\u0663"}) {
+        JException ex = Assertions.assertThrows(JException.class, () -> jsonata(fn + "($)").evaluate(s), fn + " " + s);
+        Assertions.assertEquals("D3140", ex.getError(), fn + " " + s);
+      }
+    for (String fn : new String[] {"$encodeUrl", "$encodeUrlComponent"})
+      for (String s : new String[] {"\uDC00", "a\uDC00b", "\uD83D", "\uD83Da", "\uDE00\uD83D"}) {
+        JException ex = Assertions.assertThrows(JException.class, () -> jsonata(fn + "($)").evaluate(s), fn);
+        Assertions.assertEquals("D3140", ex.getError(), fn);
+      }
+    // a valid surrogate pair is fine
+    Assertions.assertEquals("%F0%9F%98%80", jsonata("$encodeUrl($)").evaluate("😀"));
   }
 
   @Test
