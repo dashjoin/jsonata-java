@@ -54,6 +54,7 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.Map.Entry;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -800,6 +801,17 @@ public class Functions {
     }
 
     /**
+     * Like Matcher.replaceAll, but replaces at most max matches
+     */
+    static String replaceMatches(Matcher m, Function<MatchResult, String> replacer, int max) {
+        m.reset();
+        StringBuilder sb = new StringBuilder();
+        for (int i=0; i<max && m.find(); i++)
+            m.appendReplacement(sb, replacer.apply(m));
+        return m.appendTail(sb).toString();
+    }
+
+    /**
      * Safe replaceAll
      * 
      * In Java, non-existing groups cause an exception.
@@ -808,12 +820,13 @@ public class Functions {
      * @param s
      * @param pattern
      * @param replacement
+     * @param max - maximum number of matches to replace
      * @return
      */
-    static String safeReplaceAll(String s, Pattern pattern, Object _replacement) {
+    static String safeReplaceAll(String s, Pattern pattern, Object _replacement, int max) {
 
         if (!(_replacement instanceof String))
-            return safeReplaceAllFn(s, pattern, _replacement);
+            return safeReplaceAllFn(s, pattern, _replacement, max);
 
         String replacement = (String)_replacement;
 
@@ -822,7 +835,8 @@ public class Functions {
         String r = null;
         for (int i=0; i<10; i++) {
             try {
-                r = m.replaceAll(replacement);
+                String current = replacement;
+                r = replaceMatches(m, t -> current, max);
                 break;
             } catch (IndexOutOfBoundsException e) {
                 String msg = e.getMessage();
@@ -865,12 +879,13 @@ public class Functions {
      * @param s
      * @param pattern
      * @param fn
+     * @param max - maximum number of matches to replace
      * @return
      */
-    static String safeReplaceAllFn(String s, Pattern pattern, Object fn) {
+    static String safeReplaceAllFn(String s, Pattern pattern, Object fn, int max) {
         Matcher m = pattern.matcher(s);
         String r = null;
-        r = m.replaceAll(t -> { try {
+        r = replaceMatches(m, t -> { try {
             Object res = funcApply(fn, List.of(toJsonataMatch(t)));
             if (res instanceof String)
                 return (String)res;
@@ -880,40 +895,23 @@ public class Functions {
             e.printStackTrace();
         }
         return null;
-        });
+        }, max);
         return r;
     }
 
     /**
-     * Safe replaceFirst
-     * 
-     * @param s
-     * @param pattern
-     * @param replacement
-     * @return
+     * Replaces at most max occurrences of the literal string pattern
      */
-    static String safeReplaceFirst(String s, Pattern pattern, String replacement) {
-        replacement = safeReplacement(replacement);
-        Matcher m = pattern.matcher(s);
-        String r = null;
-        for (int i=0; i<10; i++) {
-            try {
-                r = m.replaceFirst(replacement);
-                break;
-            } catch (IndexOutOfBoundsException e) {
-                String msg = e.getMessage();
-
-                // Message we understand needs to be:
-                // No group X
-                if (!msg.contains("No group")) throw e;
-
-                // Adjust replacement to remove the non-existing group
-                String g = "" + msg.charAt(msg.length()-1);
-
-                replacement = replacement.replace("$"+g, "");
-            }
+    static String replaceLiteral(String s, String pattern, String replacement, int max) {
+        StringBuilder sb = new StringBuilder();
+        int position = 0;
+        int index = s.indexOf(pattern);
+        for (int i=0; i<max && index>=0; i++) {
+            sb.append(s, position, index).append(replacement);
+            position = index + pattern.length();
+            index = s.indexOf(pattern, position);
         }
-        return r;
+        return sb.append(s, position, s.length()).toString();
     }
 
     public static String replace(String str, Object pattern, Object replacement, Number limit) {
@@ -923,35 +921,19 @@ public class Functions {
         if (pattern instanceof String)
           if (((String)pattern).isEmpty())
             throw new JException("Second argument of replace function cannot be an empty string", 0);
-        if (limit == null) {
-          if (pattern instanceof String) {
-              return str.replace((String)pattern, (String)replacement);
-          } else {
-              return safeReplaceAll(str, (Pattern)pattern, replacement);
-          }
-        } else {
-          
-          if (limit.doubleValue()<0)
-            throw new JException("Fourth argument of replace function must evaluate to a positive number", 0);
-          
-          int max = limitToCount(limit);
-          for (int i=0; i<max; i++) {
-            String next;
-            if (pattern instanceof String) {
-                next = str.replaceFirst((String)pattern, (String)replacement);
-            } else {
-                next = safeReplaceFirst(str, (Pattern)pattern, (String)replacement);
-            }
-            // nothing changed, so further iterations would not change anything either
-            if (str.equals(next))
-                break;
-            str = next;
-          }
-          return str;
-        }
+
+        // limit, if specified, must be a non-negative number
+        if (limit!=null && limit.doubleValue()<0)
+            throw new JException("D3011", -1, limit);
+
+        int max = limit!=null ? limitToCount(limit) : Integer.MAX_VALUE;
+        if (max==0)
+            return str;
+
+        if (pattern instanceof String)
+            return replaceLiteral(str, (String)pattern, (String)replacement, max);
+        return safeReplaceAll(str, (Pattern)pattern, replacement, max);
     }
-
-
 
     /**
      * Base64 encode a string

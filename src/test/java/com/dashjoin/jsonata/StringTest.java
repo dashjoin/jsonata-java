@@ -244,4 +244,50 @@ public class StringTest {
     Object o = Map.of("a\nb", "c\nd");
     Assertions.assertEquals(o, expr.evaluate(o));
   }
+
+  /**
+   * With a limit, a string pattern is literal text, just like without one
+   */
+  @Test
+  public void replaceLimitLiteralTest() {
+    Assertions.assertEquals("axa", jsonata("$replace('a.a', '.', 'x', 1)").evaluate(null));
+    Assertions.assertEquals("axb", jsonata("$replace('a(b', '(', 'x', 1)").evaluate(null));
+    Assertions.assertEquals("a$0c", jsonata("$replace('abc', 'b', '$0', 1)").evaluate(null));
+    Assertions.assertEquals("a$1c", jsonata("$replace('abc', 'b', '$1', 1)").evaluate(null));
+  }
+
+  /**
+   * Inserted text must not be replaced again
+   */
+  @Test
+  public void replaceLimitSinglePassTest() {
+    for (String pattern : new String[] {"'a'", "/a/"}) {
+      Assertions.assertEquals("aba", jsonata("$replace('aba', " + pattern + ", 'ba', 0)").evaluate(null));
+      Assertions.assertEquals("baba", jsonata("$replace('aba', " + pattern + ", 'ba', 1)").evaluate(null));
+      Assertions.assertEquals("babba", jsonata("$replace('aba', " + pattern + ", 'ba', 2)").evaluate(null));
+      Assertions.assertEquals("babba", jsonata("$replace('aba', " + pattern + ", 'ba', 9)").evaluate(null));
+      Assertions.assertEquals("babba", jsonata("$replace('aba', " + pattern + ", 'ba')").evaluate(null));
+    }
+    // anchors refer to the original string
+    Assertions.assertEquals("aa", jsonata("$replace('aaa', /^a/, '', 2)").evaluate(null));
+  }
+
+  @Test
+  public void replaceLimitGroupsTest() {
+    Assertions.assertEquals("[a][b]c", jsonata("$replace('abc', /(\\w)/, '[$1]', 2)").evaluate(null));
+    // a group that does not exist is replaced by an empty string
+    Assertions.assertEquals("[][]c", jsonata("$replace('abc', /\\w/, '[$1]', 2)").evaluate(null));
+  }
+
+  @Test
+  public void replaceLimitFunctionTest() {
+    Assertions.assertEquals("zb", jsonata("$replace('ab', /a/, function($m){'z'}, 1)").evaluate(null));
+    Assertions.assertEquals("<a><b>c", jsonata("$replace('abc', /(\\w)/, function($m){'<' & $m.groups[0] & '>'}, 2)").evaluate(null));
+  }
+
+  @Test
+  public void replaceNegativeLimitTest() {
+    JException ex = Assertions.assertThrows(JException.class, () -> jsonata("$replace('ababab', /ab/, 'x', -1)").evaluate(null));
+    Assertions.assertEquals("D3011", ex.getError());
+  }
 }

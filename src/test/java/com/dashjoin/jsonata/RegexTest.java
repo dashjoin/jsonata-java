@@ -156,8 +156,8 @@ public class RegexTest {
                 () -> Jsonata.jsonata("$split('a,b,c', /,/, -0.5)").evaluate(null)).getError());
         Assertions.assertEquals("D3020", Assertions.assertThrows(JException.class,
                 () -> Jsonata.jsonata("$split('a,b,c', ',', -0.5)").evaluate(null)).getError());
-        Assertions.assertThrows(JException.class,
-                () -> Jsonata.jsonata("$replace('ababab', /ab/, 'x', -0.5)").evaluate(null));
+        Assertions.assertEquals("D3011", Assertions.assertThrows(JException.class,
+                () -> Jsonata.jsonata("$replace('ababab', /ab/, 'x', -0.5)").evaluate(null)).getError());
     }
 
     /**
