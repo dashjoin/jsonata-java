@@ -290,4 +290,32 @@ public class StringTest {
     JException ex = Assertions.assertThrows(JException.class, () -> jsonata("$replace('ababab', /ab/, 'x', -1)").evaluate(null));
     Assertions.assertEquals("D3011", ex.getError());
   }
+
+  /**
+   * In the replacement of a regex, only $ followed by a digit and $$ are special
+   */
+  @Test
+  public void replaceDollarTest() {
+    String[][] tests = {
+      // replacement, expected
+      {"$$", "a$c"}, {"x$$", "ax$c"}, {"$$x", "a$xc"}, {"$$$$", "a$$c"}, {"$$$", "a$$c"},
+      {"$", "a$c"}, {"x$", "ax$c"}, {"$a$b", "a$a$bc"}, {"$^", "a$^c"}, {"$<", "a$<c"}, {"$<x>", "a$<x>c"},
+      {"$1", "abc"}, {"$1$$", "ab$c"}, {"$$1", "a$1c"}, {"$$$1", "a$bc"}, {"$0$1$2", "abbc"}, {"$12", "ab2c"},
+      {"$$5 $5", "a$5 c"},
+      {"\\", "a\\c"}, {"x\\y", "ax\\yc"}, {"\\$", "a\\$c"}, {"\\$1", "a\\bc"},
+    };
+    for (String[] t : tests) {
+      Assertions.assertEquals(t[1], jsonata("$replace('abc', /(b)/, $)").evaluate(t[0]), t[0]);
+      Assertions.assertEquals(t[1], jsonata("$replace('abc', /(b)/, $, 1)").evaluate(t[0]), t[0]);
+    }
+  }
+
+  /**
+   * The result of a replacement function is literal text
+   */
+  @Test
+  public void replaceFunctionDollarTest() {
+    for (String s : new String[] {"$", "$$", "$0", "$1", "$x", "\\", "\\$"})
+      Assertions.assertEquals("a" + s + "c", jsonata("($r := $; $replace('abc', /(b)/, function($m){$r}))").evaluate(s), s);
+  }
 }

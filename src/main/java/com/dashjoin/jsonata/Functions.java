@@ -790,14 +790,32 @@ public class Functions {
         return String.join(separator, strs);
     }
 
-    static String safeReplacement(String in) {
-        // In JSONata and in Java the $ in the replacement test usually starts the insertion of a capturing group
-        // In order to replace a simple $ in Java you have to escape the $ with "\$"
-        // in JSONata you do this with a '$$'
-        // "\$" followed any character besides '<' and and digit into $ + this character  
-        return in.replaceAll("\\$\\$", "\\\\\\$")
-            .replaceAll("([^\\\\]|^)\\$([^0-9^<])", "$1\\\\\\$$2")
-            .replaceAll("\\$$", "\\\\\\$"); // allow $ at end
+    /**
+     * Converts a JSONata replacement string to the syntax of Matcher.appendReplacement:
+     * $0 to $9 insert a group (nothing, if the group does not exist) and $$ is a literal $.
+     * Everything else is literal, including any other $ and backslashes.
+     */
+    static String safeReplacement(String in, int groupCount) {
+        StringBuilder sb = new StringBuilder();
+        for (int i=0; i<in.length(); i++) {
+            char c = in.charAt(i);
+            char next = i+1<in.length() ? in.charAt(i+1) : 0;
+            if (c=='$' && next>='0' && next<='9') {
+                // Java throws an exception for non-existing groups, so leave them out
+                if (next-'0' <= groupCount)
+                    sb.append(c).append(next);
+                i++;
+            } else if (c=='$') {
+                sb.append("\\$");
+                if (next=='$')
+                    i++;
+            } else if (c=='\\') {
+                sb.append("\\\\");
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     /**
@@ -812,10 +830,7 @@ public class Functions {
     }
 
     /**
-     * Safe replaceAll
-     * 
-     * In Java, non-existing groups cause an exception.
-     * Ignore these non-existing groups (replace with "")
+     * Replaces at most max matches with a replacement string or function
      * 
      * @param s
      * @param pattern
@@ -823,35 +838,14 @@ public class Functions {
      * @param max - maximum number of matches to replace
      * @return
      */
-    static String safeReplaceAll(String s, Pattern pattern, Object _replacement, int max) {
+    static String safeReplaceAll(String s, Pattern pattern, Object replacement, int max) {
 
-        if (!(_replacement instanceof String))
-            return safeReplaceAllFn(s, pattern, _replacement, max);
+        if (!(replacement instanceof String))
+            return safeReplaceAllFn(s, pattern, replacement, max);
 
-        String replacement = (String)_replacement;
-
-        replacement = safeReplacement(replacement);
         Matcher m = pattern.matcher(s);
-        String r = null;
-        for (int i=0; i<10; i++) {
-            try {
-                String current = replacement;
-                r = replaceMatches(m, t -> current, max);
-                break;
-            } catch (IndexOutOfBoundsException e) {
-                String msg = e.getMessage();
-
-                // Message we understand needs to be:
-                // No group X
-                if (!msg.contains("No group")) throw e;
-
-                // Adjust replacement to remove the non-existing group
-                String g = "" + msg.charAt(msg.length()-1);
-
-                replacement = replacement.replace("$"+g, "");
-            }
-        }
-        return r;
+        String r = safeReplacement((String)replacement, m.groupCount());
+        return replaceMatches(m, t -> r, max);
     }
 
     /**
@@ -888,7 +882,7 @@ public class Functions {
         r = replaceMatches(m, t -> { try {
             Object res = funcApply(fn, List.of(toJsonataMatch(t)));
             if (res instanceof String)
-                return (String)res;
+                return Matcher.quoteReplacement((String)res); // the result is literal text
             else
                 return null;
         } catch (Throwable e) {
