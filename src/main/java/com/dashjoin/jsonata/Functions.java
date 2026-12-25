@@ -2069,8 +2069,10 @@ public class Functions {
                           return 1;
                         else
                           return -1;
+                    } catch (RuntimeException | Error e) {
+                        throw e;
                     } catch (Throwable e) {
-                        throw new RuntimeException(e);
+                        throw new RuntimeException(e); // checked exceptions are not allowed here
                     }
                 }
                 

@@ -167,4 +167,24 @@ public class JsCompatibilityTest {
         assertEquals("abc", eval("$replace('abc',/x/,function($m){1})"));
         assertEquals("abc", eval("$replace('abc',/b/,function($m){1},0)"));
     }
+
+    @Test
+    public void sortKeepsErrorOfComparator() {
+        JException e = assertThrows(JException.class, () -> eval("$sort([2,1],function($a,$b){$error('boom')})"));
+        assertEquals("D3137", e.getError());
+        assertEquals("boom", e.getMessage());
+        assertEquals("T2002", error("$sort([2,1],function($a,$b){1+'a'})"));
+        assertEquals("T0410", error("$sort([2,1],function($a,$b){$uppercase($a)})"));
+        // not called
+        assertEquals(Arrays.asList(1), eval("$sort([1],function($a,$b){$error('boom')})"));
+
+        // exceptions of Java functions
+        IllegalStateException ex = new IllegalStateException("java");
+        Jsonata j = jsonata("$sort([2,1],function($a,$b){$f($a)})");
+        j.registerFunction("f", (Fn1<Object, Object>) x -> { throw ex; });
+        Throwable t = assertThrows(RuntimeException.class, () -> j.evaluate(null));
+        while (t != ex && t.getCause() != null)
+            t = t.getCause();
+        assertEquals(ex, t);
+    }
 }
