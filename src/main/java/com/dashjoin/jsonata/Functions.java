@@ -931,7 +931,7 @@ public class Functions {
         }
         if (pattern instanceof String)
           if (((String)pattern).isEmpty())
-            throw new JException("Second argument of replace function cannot be an empty string", 0);
+            throw new JException("D3010", -1);
 
         // limit, if specified, must be a non-negative number
         if (limit!=null && limit.doubleValue()<0)
@@ -1355,7 +1355,7 @@ public class Functions {
         }
 
         if (radix < 2 || radix > 36) {
-            throw new JException("D3100",
+            throw new JException("D3100", -1,
                 //stack: (new Error()).stack,
                 radix
             );
@@ -1382,7 +1382,7 @@ public class Functions {
         }
 
         if (arg==Jsonata.NULL_VALUE)
-            throw new JException("T0410", -1);
+            throw new JException("T0410", -1, 1);
 
         if (arg instanceof Number)
             result = (Number)arg;
@@ -1641,8 +1641,16 @@ public class Functions {
             res = Utils.convertToNullValues(lambda.getJFunctionCallable().call(null, args));
         } else if (isLambda(func) || func instanceof Pattern)
             res = Jsonata.current.get().apply(func, funcArgs, null, Jsonata.current.get().environment);
-        else
-            res = ((JFunction)func).call(null, (List)((JFunction)func).validate(funcArgs, null));
+        else {
+            JFunction function = (JFunction)func;
+            List args;
+            try {
+                args = (List)function.validate(funcArgs, null);
+            } catch (JException e) {
+                throw e.withFunctionName(function.functionName);
+            }
+            res = function.call(null, args);
+        }
         return res;
     }
 
@@ -1979,7 +1987,7 @@ public class Functions {
      */
     public static void error(String message) throws Throwable {
         throw new JException("D3137", -1,
-            message!=null ? message : "$error() function evaluated");
+            message!=null && !message.isEmpty() ? message : "$error() function evaluated");
     }
 
     /**
@@ -1991,7 +1999,7 @@ public class Functions {
      */
     public static void assertFn(boolean condition, String message) throws Throwable {
         if(!condition) {
-            throw new JException("D3141", -1, message!=null ? message : "$assert() statement failed");
+            throw new JException("D3141", -1, message!=null && !message.isEmpty() ? message : "$assert() statement failed");
 //                message: message || "$assert() statement failed"
         }
     }
@@ -2518,7 +2526,7 @@ public class Functions {
         } catch(Throwable err) {
             // error parsing the expression passed to $eval
             //populateMessage(err);
-            throw new JException("D3120", -1
+            throw new JException(err, "D3120", -1, err.getMessage(), null
             );
         } finally {
             Jsonata.current.set(inst);
@@ -2529,7 +2537,7 @@ public class Functions {
         } catch(Throwable err) {
             // error evaluating the expression passed to $eval
             //populateMessage(err);
-            throw new JException("D3121", -1
+            throw new JException(err, "D3121", -1, err.getMessage(), null
             );
         }
 

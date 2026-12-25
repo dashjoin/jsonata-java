@@ -17,9 +17,9 @@
  */
 package com.dashjoin.jsonata;
 
-import java.util.IllegalFormatException;
 import java.util.List;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class JException extends RuntimeException {
 
@@ -29,6 +29,7 @@ public class JException extends RuntimeException {
     int location;
     Object current;
     Object expected;
+    Object arg3;
 
     public JException(String error) {
         this(error, -1, null, null);
@@ -47,6 +48,29 @@ public class JException extends RuntimeException {
         this.error = error; this.location = location;
         this.current = currentToken;
         this.expected = expected;
+    }
+
+    /**
+     * For messages with three placeholders, the arguments are in the order of the placeholders
+     */
+    public JException(String error, int location, Object arg1, Object arg2, Object arg3) {
+        super(msg(error, location, arg1, arg2, arg3, false));
+        this.error = error; this.location = location;
+        this.current = arg1;
+        this.expected = arg2;
+        this.arg3 = arg3;
+    }
+
+    /**
+     * Signature errors do not know the name of the function, it is filled in by the caller.
+     * Returns this exception, if there is nothing to fill in
+     */
+    JException withFunctionName(Object name) {
+        if (name == null || expected != null || !("T0410".equals(error) || "T0411".equals(error) || "T0412".equals(error)))
+            return this;
+        JException named = new JException(error, location, current, name, arg3);
+        named.setStackTrace(getStackTrace());
+        return named;
     }
 
     /**
@@ -87,7 +111,7 @@ public class JException extends RuntimeException {
      * @return
      */
     public String getDetailedErrorMessage() {
-        return msg(error, location, current, expected, true);
+        return msg(error, location, current, expected, arg3, true);
     }
 
     /**
@@ -120,6 +144,33 @@ public class JException extends RuntimeException {
      * @return
      */
     public static String msg(String error, int location, Object arg1, Object arg2, boolean details) {
+        return msg(error, location, arg1, arg2, null, details);
+    }
+
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{\\{(\\w+)\\}\\}\\}|\\{\\{(\\w+)\\}\\}");
+
+    /**
+     * Like JSON.stringify in jsonata-js, never fails
+     */
+    private static String toJson(Object arg) {
+        if (arg == null)
+            return "undefined";
+        StringBuilder sb = new StringBuilder();
+        try {
+            // Functions.string only adds the quotes within lists and maps
+            if (!(arg instanceof String)) {
+                Functions.string(sb, arg, false, "");
+                return sb.length() > 0 ? sb.toString() : "function"; // functions have no JSON value
+            }
+        } catch (RuntimeException ex) {
+            sb.setLength(0); // not a JSON value, e.g. Infinity
+        }
+        sb.append('"');
+        Utils.quote(""+arg, sb);
+        return sb.append('"').toString();
+    }
+
+    private static String msg(String error, int location, Object arg1, Object arg2, Object arg3, boolean details) {
         String message = Jsonata.errorCodes.get(error);
 
         if (message==null) {
@@ -128,19 +179,17 @@ public class JException extends RuntimeException {
                 (details ? " {code=unknown position="+location+" arg1="+arg1+" arg2="+arg2+"}" : "");
         }
 
-        String formatted = message;
-        try {
-            if ("{{{message}}}".equals(message))
-                return ""+arg1;
-            // Replace any {{var}} with Java format "%1$s"
-            formatted = formatted.replaceFirst("\\{\\{\\w+\\}\\}", Matcher.quoteReplacement("\"%1$s\""));
-            formatted = formatted.replaceFirst("\\{\\{\\w+\\}\\}", Matcher.quoteReplacement("\"%2$s\""));
-
-            formatted = String.format(formatted, arg1, arg2);
-        } catch (IllegalFormatException ex) {
-            ex.printStackTrace();
-            // ignore
+        // like jsonata-js: {{{var}}} is replaced with the value, {{var}} with its JSON string.
+        // The arguments are in the order of the placeholders
+        Object[] args = { arg1, arg2, arg3 };
+        int index = 0;
+        Matcher m = PLACEHOLDER.matcher(message);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            Object arg = index < args.length ? args[index++] : null;
+            m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) != null ? ""+arg : toJson(arg)));
         }
+        String formatted = m.appendTail(sb).toString();
         if (details) {
             formatted = formatted + " {code="+error;
             if (location>=0)

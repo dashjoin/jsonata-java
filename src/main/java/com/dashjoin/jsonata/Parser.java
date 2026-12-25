@@ -576,18 +576,18 @@ public class Parser implements Serializable {
             // if the name of the function is 'function' or λ, then this is function definition (lambda function)
             if (left.type.equals("name") && (left.value.equals("function") || left.value.equals("\u03BB"))) {
                 // all of the args must be VARIABLE tokens
-                //int index = 0;
+                int index = 0;
                 for (Symbol arg : arguments) {
                 //this.arguments.forEach(function (arg, index) {
                     if (!arg.type.equals("variable")) {
                         return handleError(new JException("S0208",
                             arg.position,
-                            arg.value//,
-                            //index + 1
+                            index + 1,
+                            arg.value
                         )
                         );
                     }
-                    //index++;
+                    index++;
                 }
                 this.type = "lambda";
                 // is the next token a '<' - if so, parse the function signature
@@ -1027,7 +1027,7 @@ public class Parser implements Serializable {
                                 // don't allow steps to be numbers or the values true/false/null
                                 throw new JException("S0213",
                                     step.position,
-                                    step.value
+                                    step.value != null ? step.value : Jsonata.NULL_VALUE
                                 );
                             }
                             //System.out.println("step "+step+" type="+step.type);
