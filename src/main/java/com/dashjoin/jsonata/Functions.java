@@ -900,11 +900,12 @@ public class Functions {
             if (res instanceof String)
                 return Matcher.quoteReplacement((String)res); // the result is literal text
             else
-                return null;
+                throw new JException("D3012", -1, res);
+        } catch (RuntimeException | Error e) {
+            throw e;
         } catch (Throwable e) {
-            e.printStackTrace();
+            throw new RuntimeException(e); // checked exceptions are not allowed here
         }
-        return null;
         }, max);
         return r;
     }

@@ -139,4 +139,32 @@ public class JsCompatibilityTest {
         Fn2<Integer, Integer, Object> add = (x, y) -> x + y;
         assertEquals(6, evalWith("$reduce([1,2,3], $f)", new JFunction(add, null)));
     }
+
+    @Test
+    public void replaceKeepsErrorOfCallback() {
+        JException e = assertThrows(JException.class, () -> eval("$replace('abc',/b/,function($m){$error('boom')})"));
+        assertEquals("D3137", e.getError());
+        assertEquals("boom", e.getMessage());
+        assertEquals("D3137", error("$replace('abc',/b/,function($m){$replace('b',/b/,function($n){$error('inner')})})"));
+        assertEquals("T2002", error("$replace('abc',/b/,function($m){1+'a'})"));
+        assertEquals("T0410", error("$replace('abc',/b/,function($m){$uppercase(1)})"));
+
+        // exceptions of Java functions
+        IllegalStateException ex = new IllegalStateException("java");
+        Jsonata j = jsonata("$replace('abc',/b/,function($m){$f($m.match)})");
+        j.registerFunction("f", (Fn1<String, String>) x -> { throw ex; });
+        Throwable t = assertThrows(RuntimeException.class, () -> j.evaluate(null));
+        while (t != ex && t.getCause() != null)
+            t = t.getCause();
+        assertEquals(ex, t);
+    }
+
+    @Test
+    public void replaceCallbackMustReturnString() {
+        for (String res : new String[] { "1", "null", "$missing", "['x']" })
+            assertEquals("D3012", error("$replace('abc',/b/,function($m){" + res + "})"));
+        // not called
+        assertEquals("abc", eval("$replace('abc',/x/,function($m){1})"));
+        assertEquals("abc", eval("$replace('abc',/b/,function($m){1},0)"));
+    }
 }
