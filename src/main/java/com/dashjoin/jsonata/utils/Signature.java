@@ -231,7 +231,7 @@ public class Signature implements Serializable {
                         _param.regex = ( "[" + choice + "m]");
                     } else {
                         // TODO harder
-                        throw new RuntimeException("Choice groups containing parameterized types are not supported");
+                        throw new JException("S0402", -1, choice);
                     }
                     _param.type = ( "(" + choice + ")");
                     position = endParen;
@@ -248,10 +248,10 @@ public class Signature implements Serializable {
                             _prevParam.subtype = signature.substring(position + 1, endPos);
                             position = endPos;
                         } else {
-                            throw new RuntimeException("Type parameters can only be applied to functions and arrays");
+                            throw new JException("S0401", -1, test);
                         }
                     } else {
-                        throw new RuntimeException("Type parameters can only be applied to functions and arrays");
+                        throw new JException("S0401", -1, test);
                     }
                     break;
                 }

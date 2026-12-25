@@ -67,6 +67,7 @@ import java.util.stream.Collectors;
 // import org.apache.commons.lang3.tuple.Pair;
 
 import com.dashjoin.jsonata.Functions;
+import com.dashjoin.jsonata.JException;
 
 public class DateTimeUtils implements Serializable {
 
@@ -432,7 +433,7 @@ public class DateTimeUtils implements Serializable {
                 }
                 break;
             case SEQUENCE:
-                throw new RuntimeException(String.format(Constants.ERR_MSG_SEQUENCE_UNSUPPORTED, format.token));
+                throw new JException("D3130", -1, format.token);
         }
         if (negative) {
             formattedInteger = "-" + formattedInteger;
@@ -456,7 +457,7 @@ public class DateTimeUtils implements Serializable {
         } else {
             primaryFormat = picture.substring(0, semicolon);
             formatModifier = picture.substring(semicolon + 1);
-            if (formatModifier.charAt(0) == 'o') {
+            if (formatModifier.startsWith("o")) {
                 format.ordinal = true;
             }
         }
@@ -503,7 +504,7 @@ public class DateTimeUtils implements Serializable {
                             if (zeroCode == null) {
                                 zeroCode = group;
                             } else if (group != zeroCode) {
-                                throw new RuntimeException(Constants.ERR_MSG_DIFF_DECIMAL_GROUP);
+                                throw new JException("D3131", -1);
                             }
                             break;
                         }
@@ -652,7 +653,7 @@ public class DateTimeUtils implements Serializable {
         while (pos < picture.length()) {
             if (picture.charAt(pos) == '[') {
                 //check it's not a doubled [[
-                if (picture.charAt(pos + 1) == '[') {
+                if (picture.startsWith("[", pos + 1)) {
                     //literal [
                     format.addLiteral(picture, start, pos);
                     format.parts.add(new SpecPart("literal", "["));
@@ -664,10 +665,13 @@ public class DateTimeUtils implements Serializable {
                 start = pos;
                 pos = picture.indexOf("]", start);
                 if (pos == -1) {
-                    throw new RuntimeException(Constants.ERR_MSG_NO_CLOSING_BRACKET);
+                    throw new JException("D3135", -1);
                 }
                 String marker = picture.substring(start + 1, pos);
                 marker = String.join("", marker.split("\\s+"));
+                if (marker.isEmpty()) {
+                    throw new JException("D3132", -1, "");
+                }
                 SpecPart def = new SpecPart("marker", marker.charAt(0));
                 int comma = marker.lastIndexOf(",");
                 String presMod;
@@ -703,7 +707,7 @@ public class DateTimeUtils implements Serializable {
                     def.presentation1 = defaultPresentationModifiers.get(def.component);
                 }
                 if (def.presentation1 == null) {
-                    throw new RuntimeException(String.format(Constants.ERR_MSG_UNKNOWN_COMPONENT_SPECIFIER, def.component));
+                    throw new JException("D3132", -1, def.component);
                 }
                 if (def.presentation1.charAt(0) == 'n') {
                     def.names = tcase.LOWER;
@@ -816,7 +820,7 @@ public class DateTimeUtils implements Serializable {
                 } else if (markerSpec.component == 'F') {
                     componentValue = days[Integer.parseInt(componentValue)];
                 } else {
-                    throw new RuntimeException(String.format(Constants.ERR_MSG_INVALID_NAME_MODIFIER, markerSpec.component));
+                    throw new JException("D3133", -1, markerSpec.component);
                 }
                 if (markerSpec.names == tcase.UPPER) {
                     componentValue = componentValue.toUpperCase(Locale.ROOT);
@@ -845,7 +849,7 @@ public class DateTimeUtils implements Serializable {
                 } else if (numDigits == 3 || numDigits == 4) {
                     componentValue = formatInteger(offset, markerSpec.integerFormat);
                 } else {
-                    throw new RuntimeException(Constants.ERR_MSG_TIMEZONE_FORMAT);
+                    throw new JException("D3134", -1);
                 }
             }
             if (offset >= 0) {
@@ -1013,7 +1017,7 @@ public class DateTimeUtils implements Serializable {
                 } else {
                     startSpecified = true;
                     if (endSpecified) {
-                        throw new RuntimeException(Constants.ERR_MSG_MISSING_FORMAT);
+                        throw new JException("D3136", -1);
                     }
                 }
             }
@@ -1031,12 +1035,12 @@ public class DateTimeUtils implements Serializable {
             if (dateC) {
                 //TODO implement this
                 //parsing this format not currently supported
-                throw new RuntimeException(Constants.ERR_MSG_MISSING_FORMAT);
+                throw new JException("D3136", -1);
             }
             if (dateD) {
                 //TODO implement this
                 // parsing this format (ISO week date) not currently supported
-                throw new RuntimeException(Constants.ERR_MSG_MISSING_FORMAT);
+                throw new JException("D3136", -1);
             }
             if (timeB) {
                 components.put('H', components.get('h') == 12 ? 0 : components.get('h'));
@@ -1142,12 +1146,15 @@ public class DateTimeUtils implements Serializable {
                     lookup.put("pm", 1);
                     lookup.put("PM", 1);
                 } else {
-                    throw new RuntimeException(String.format(Constants.ERR_MSG_INVALID_NAME_MODIFIER, part.component));
+                    throw new JException("D3133", -1, part.component);
                 }
                 res = new MatcherPart(regex) {
 
                     public int parse(String value) {
-                        return lookup.get(value);
+                        Integer res = lookup.get(value);
+                        if (res == null)
+                            throw new UnsupportedOperationException("unknown name"); // ignored, i.e. undefined like in JS
+                        return res;
                     }
                 };
             }
@@ -1247,7 +1254,7 @@ public class DateTimeUtils implements Serializable {
             }
             case SEQUENCE:
             default: {
-                throw new RuntimeException(Constants.ERR_MSG_SEQUENCE_UNSUPPORTED);
+                throw new JException("D3130", -1, formatSpec.token);
             }
         }
         return matcher;

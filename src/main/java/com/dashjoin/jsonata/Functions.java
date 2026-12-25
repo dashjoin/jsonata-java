@@ -1180,10 +1180,10 @@ public class Functions {
         
         if (picture != null) {
           if (picture.contains(",,"))
-            throw new RuntimeException("The sub-picture must not contain two adjacent instances of the 'grouping-separator' character");
+            throw new JException("D3089", -1);
           if (picture.indexOf('%') >= 0)
             if (picture.indexOf('e') >= 0)
-                throw new RuntimeException("A sub-picture that contains a 'percent' or 'per-mille' character must not contain a character treated as an 'exponent-separator");
+                throw new JException("D3092", -1);
         }
         
         DecimalFormatSymbols symbols = options==null ? new DecimalFormatSymbols(Locale.US) :
@@ -1388,14 +1388,18 @@ public class Functions {
             result = (Number)arg;
         else if (arg instanceof String) {
             String s = (String)arg;
-            if (s.startsWith("0x"))
-                result = Long.parseLong(s.substring(2), 16);
-            else if (s.startsWith("0B"))
-                result = Long.parseLong(s.substring(2), 2);
-            else if (s.startsWith("0O"))
-                result = Long.parseLong(s.substring(2), 8);
-            else
-                result = Double.valueOf((String)arg);
+            try {
+                if (s.startsWith("0x"))
+                    result = Long.parseLong(s.substring(2), 16);
+                else if (s.startsWith("0B"))
+                    result = Long.parseLong(s.substring(2), 2);
+                else if (s.startsWith("0O"))
+                    result = Long.parseLong(s.substring(2), 8);
+                else
+                    result = Double.valueOf((String)arg);
+            } catch (NumberFormatException e) {
+                throw new JException(e, "D3030", -1, arg, null);
+            }
         } else if (arg instanceof Boolean) {
             result = ((boolean)arg) ? 1:0;
         }
@@ -1504,7 +1508,7 @@ public class Functions {
             return null;
         }
 
-        double result = Math.pow(arg.doubleValue(), exp.doubleValue());
+        double result = exp != null ? Math.pow(arg.doubleValue(), exp.doubleValue()) : Double.NaN;
 
         if (!Double.isFinite(result)) {
             throw new JException("D3061",
@@ -1997,8 +2001,8 @@ public class Functions {
      * @throws custom error with code 'D3137'
      * @returns {undefined}
      */
-    public static void assertFn(boolean condition, String message) throws Throwable {
-        if(!condition) {
+    public static void assertFn(Boolean condition, String message) throws Throwable {
+        if(!Boolean.TRUE.equals(condition)) { // also if undefined
             throw new JException("D3141", -1, message!=null && !message.isEmpty() ? message : "$assert() statement failed");
 //                message: message || "$assert() statement failed"
         }
@@ -2366,7 +2370,12 @@ public class Functions {
             catch (DateTimeParseException noZone) {
               // Implementations usually default to the local time zone when the date string is non-standard
               // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse#non-standard_date_strings
-              return LocalDateTime.parse(timestamp).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+              try {
+                return LocalDateTime.parse(timestamp).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+              }
+              catch (DateTimeParseException noTimestamp) {
+                throw new JException(noTimestamp, "D3110", -1, timestamp, null);
+              }
             }
           }
         } else {
@@ -2442,7 +2451,7 @@ public class Functions {
         
         if (picture != null) {
           if (picture.equals("#"))
-            throw new ParseException("Formatting or parsing an integer as a sequence starting with \"#\" is not supported by this implementation", 0);
+            throw new JException("D3130", -1, picture);
           boolean ordinal = picture.endsWith(";o");
           if (ordinal)
             picture = picture.substring(0, picture.length()-2);
@@ -2472,7 +2481,7 @@ public class Functions {
             formatter.setParseIntegerOnly(true);
             return formatter.parse(value);
         } catch (IllegalArgumentException ill) {
-            throw new ParseException("Formatting or parsing an integer as a sequence starting with \""+ picture +"\" is not supported by this implementation", 0);
+            throw new JException(ill, "D3130", -1, picture, null);
         } catch (Exception ex) {
             // Ignore the exception, return null
             // System.err.println("Exception in parseInteger (returning null): " + ex);
