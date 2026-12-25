@@ -22,6 +22,7 @@ import java.io.UnsupportedEncodingException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.net.URLEncoder;
@@ -1203,7 +1204,14 @@ public class Functions {
         }
         //System.out.println("picture "+fixedPicture);
         formatter.applyLocalizedPattern(fixedPicture);
-        String result = formatter.format(value);
+        // like in JS, percent and per-mille are applied before rounding
+        if (formatter.getMultiplier() != 1) {
+            value = value.doubleValue() * formatter.getMultiplier();
+            formatter.setMultiplier(1);
+        }
+        // DecimalFormat rounds the binary value of a double (2.675 is 2.67499...), JS and $round its decimal string
+        Object number = Double.isFinite(value.doubleValue()) ? new BigDecimal(value.toString()) : value;
+        String result = formatter.format(number);
 
         if (littleE)
             result = result.replace("E", "e");
@@ -1389,14 +1397,16 @@ public class Functions {
         else if (arg instanceof String) {
             String s = (String)arg;
             try {
-                if (s.startsWith("0x"))
-                    result = Long.parseLong(s.substring(2), 16);
-                else if (s.startsWith("0B"))
-                    result = Long.parseLong(s.substring(2), 2);
-                else if (s.startsWith("0O"))
-                    result = Long.parseLong(s.substring(2), 8);
+                if (s.matches("-?[0-9]+(\\.[0-9]+)?([Ee][-+]?[0-9]+)?") && Double.isFinite(Double.parseDouble(s)))
+                    result = Double.valueOf(s);
+                else if (s.matches("0[xX][0-9A-Fa-f]+"))
+                    result = parseDigits(s.substring(2), 16);
+                else if (s.matches("0[oO][0-7]+"))
+                    result = parseDigits(s.substring(2), 8);
+                else if (s.matches("0[bB][0-1]+"))
+                    result = parseDigits(s.substring(2), 2);
                 else
-                    result = Double.valueOf((String)arg);
+                    throw new NumberFormatException("For input string: \"" + s + "\"");
             } catch (NumberFormatException e) {
                 throw new JException(e, "D3030", -1, arg, null);
             }
@@ -1404,6 +1414,13 @@ public class Functions {
             result = ((boolean)arg) ? 1:0;
         }
         return result;
+    }
+
+    private static Number parseDigits(String digits, int radix) {
+        BigInteger i = new BigInteger(digits, radix);
+        if (i.bitLength() < 64)
+            return i.longValue();
+        return i.doubleValue();
     }
 
     /**
