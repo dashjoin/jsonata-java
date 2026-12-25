@@ -8,6 +8,7 @@ import static com.dashjoin.jsonata.JsonataTest.UNDEFINED;
 import com.dashjoin.jsonata.JsonataTest;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Assertions;
@@ -26,17 +27,13 @@ public class NullSafetyTest {
         res = jsonata("$keys(null)").evaluate(null);
         Assertions.assertEquals(null, res);
 
-        res = jsonata("$map(null, $uppercase)").evaluate(null);
-        Assertions.assertEquals(null, res);
+        assertError("T0410", "$map(null, $uppercase)");
         
-        res = jsonata("$filter(null, $uppercase)").evaluate(null);
-        Assertions.assertEquals(null, res);
+        assertError("T0410", "$filter(null, $uppercase)");
 
-        res = jsonata("$single(null, $uppercase)").evaluate(null);
-        Assertions.assertEquals(null, res);
+        assertError("T0410", "$single(null, $uppercase)");
 
-        res = jsonata("$reduce(null, $uppercase)").evaluate(null);
-        Assertions.assertEquals(null, res);
+        assertError("D3050", "$reduce(null, $uppercase)");
 
         res = jsonata("$lookup(null, 'anykey')").evaluate(null);
         Assertions.assertEquals(null, res);
@@ -45,6 +42,86 @@ public class NullSafetyTest {
         Assertions.assertEquals(null, res);
     }
     
+    static void assertError(String code, String expression) {
+        JException e = Assertions.assertThrows(JException.class, () -> jsonata(expression).evaluate(null), expression);
+        Assertions.assertEquals(code, e.getError(), expression);
+    }
+
+    /** Java null inside lists and maps, as produced by common JSON parsers */
+    static Map<String, Object> inputWithNulls() {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("x", null);
+        o.put("y", 1);
+        return new LinkedHashMap<>(Map.of("a", Arrays.asList(1, null, 2), "o", o));
+    }
+
+    @Test
+    public void testNullInsideInput() {
+        Map<String, Object> data = inputWithNulls();
+        Map<String, Object> xNull = new LinkedHashMap<>();
+        xNull.put("x", null);
+        Assertions.assertEquals(List.of("number", "null", "number"), jsonata("$map(a, $type)").evaluate(data));
+        Assertions.assertEquals(List.of("number", "null", "number"), jsonata("a.$type($)").evaluate(data));
+        Assertions.assertEquals(Arrays.asList(1, null, 2), jsonata("a.$").evaluate(data));
+        Assertions.assertEquals(true, jsonata("null in a").evaluate(data));
+        Assertions.assertEquals(true, jsonata("a = [1,null,2]").evaluate(data));
+        Assertions.assertEquals(true, jsonata("o = {'y':1,'x':null}").evaluate(data));
+        Assertions.assertEquals(1, jsonata("$count(a[$=null])").evaluate(data));
+        Assertions.assertEquals("1,null,2", jsonata("$reduce(a, function($p,$c){$p & ',' & $string($c)})").evaluate(data));
+        Assertions.assertEquals(List.of("xnull", "y1"), jsonata("$each(o, function($v,$k){$k & $string($v)})").evaluate(data));
+        Assertions.assertEquals(xNull, jsonata("$sift(o, function($v){$v=null})").evaluate(data));
+        Assertions.assertEquals(inputWithNulls(), jsonata("$").evaluate(data));
+        Assertions.assertEquals(inputWithNulls(), data, "input must not be modified");
+        // the input itself: Java null still means undefined
+        Assertions.assertEquals(false, jsonata("$exists($)").evaluate(null));
+    }
+
+    @Test
+    public void testNullInsideOtherData() {
+        String types = "$x.$type($)";
+        List<String> expected = List.of("null", "number");
+        List<Object> list = Arrays.asList(null, 1);
+
+        Jsonata expr = jsonata(types);
+        Jsonata.Frame env = expr.createFrame();
+        env.bind("x", list);
+        Assertions.assertEquals(expected, expr.evaluate(null, env));
+
+        expr = jsonata(types);
+        expr.assign("x", list);
+        Assertions.assertEquals(expected, expr.evaluate(null));
+
+        // results of custom functions
+        expr = jsonata("$f().$type($)");
+        expr.registerFunction("f", () -> list);
+        Assertions.assertEquals(expected, expr.evaluate(null));
+        expr = jsonata("$f().$type($)");
+        expr.registerFunction("f", new Jsonata.JFunction((input, args) -> list, null));
+        Assertions.assertEquals(expected, expr.evaluate(null));
+
+        Assertions.assertEquals(expected, jsonata("$clone([null,1]).$type($)").evaluate(null));
+        Assertions.assertEquals(expected, jsonata("({'a':[null,1],'b':{}} ~> |b|{'c':1}|).a.$type($)").evaluate(null));
+    }
+
+    @Test
+    public void testNullArgument() {
+        Assertions.assertEquals(1, jsonata("$count(null)").evaluate(null));
+        Assertions.assertEquals("null", jsonata("$map(null, $string)").evaluate(null));
+        Assertions.assertEquals(true, jsonata("$not(null)").evaluate(null));
+        assertError("T0412", "$sum(null)");
+        assertError("T0412", "$join(null)");
+        assertError("T0410", "$uppercase(null)");
+        assertError("T0410", "$substring('hello', null)");
+        assertError("T0410", "$clone(null)");
+        assertError("T0410", "$map([1], $uppercase)");
+        assertError("T0410", "(function($x)<s:s>{$x})(null)");
+        assertError("T0411", "[null].$uppercase()"); // context value
+        assertError("D3070", "$sort([1,null])");
+        // undefined is still accepted
+        Assertions.assertNull(jsonata("$uppercase(missing)").evaluate(null));
+        Assertions.assertNull(jsonata("$sum(missing)").evaluate(null));
+    }
+
     @Test
     public void testFilterNull() {
         var x = Jsonata.jsonata("$filter($, function($v, $i, $a){$v})").evaluate(Arrays.asList(1, null));

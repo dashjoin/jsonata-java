@@ -195,27 +195,6 @@ public class JsonataTest {
         return success;
     }
 
-    void replaceNulls(Object o) {
-      if (o instanceof List) {
-        int index = 0;
-        for (Object i : ((List) o)) {
-          if (i == null)
-            ((List) o).set(index, Jsonata.NULL_VALUE);
-          else
-            replaceNulls(i);
-          index++;
-        }
-      }
-      if (o instanceof Map) {
-        for (Entry<String, Object> e : ((Map<String, Object>) o).entrySet()) {
-          if (e.getValue() == null)
-            e.setValue(Jsonata.NULL_VALUE);
-          else
-            replaceNulls(e.getValue());
-        }
-      }
-    }
-    
     public static class TestOverride {
         public String name;
         public Boolean ignoreError;

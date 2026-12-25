@@ -1830,6 +1830,7 @@ public class Jsonata {
                 } else if (proc instanceof Fn2) {
                     result = ((Fn2)proc).apply(_args.size() <= 0 ? null : _args.get(0), _args.size() <= 1 ? null :_args.get(1));
                 }
+                result = Utils.convertToNullValues(result);
              } else if (proc instanceof Pattern) {
                 List _res = new ArrayList<>();
                 for (Object s : (List)validatedArgs) {
@@ -2341,7 +2342,7 @@ public class Jsonata {
         public Object call(Object input, List args) {
             try {
                 if (function!=null) {
-                    return function.call(input, args);
+                    return Utils.convertToNullValues(function.call(input, args));
                 } else {
                     return Functions.call(methodInstance, method, args);
                 }
@@ -2756,11 +2757,14 @@ public class Jsonata {
             // the variable bindings have been passed in - create a frame to hold these
             exec_env = createFrame(environment);
             for (var v : bindings.bindings.keySet()) {
-                exec_env.bind(v, bindings.lookup(v));
+                exec_env.bind(v, Utils.convertToNullValues(bindings.lookup(v)));
             }
         } else {
             exec_env = environment;
         }
+        // Java: null inside the input is JSON null, not undefined
+        input = Utils.convertToNullValues(input);
+
         // put the input document into the environment as the root object
         exec_env.bind("$", input);
 
@@ -2801,7 +2805,7 @@ public class Jsonata {
     }
 
     public void assign(String name, Object value) {
-        environment.bind(name, value);
+        environment.bind(name, Utils.convertToNullValues(value));
     }
     
     public void registerFunction(String name, JFunction implementation) {

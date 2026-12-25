@@ -144,6 +144,11 @@ In Java there are basically these solutions:
 JSON libs will usually use a Holder variant (implemented in some JSONValue implementation).
 After review, it turned out that we can stay as near as possible to the original code structure (with as little special code as possible) by using the 3rd variant.
 
+In practice this means:
+* Java null inside maps and lists of the input, of bound variables, and of the results of custom functions is JSON null
+* Java null as the input itself is undefined, pass `Jsonata.NULL_VALUE` for a JSON null
+* Custom functions receive `Jsonata.NULL_VALUE` for JSON null, also inside maps and lists. `Utils.convertNulls` converts it to Java null
+
 ### Numeric Values
 
 Compared to Java, Javascript handles numbers quite differently.

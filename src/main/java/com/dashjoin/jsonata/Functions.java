@@ -1631,11 +1631,11 @@ public class Functions {
             List args = new ArrayList<>(funcArgs);
             while (args.size() < lambda.getNumberOfArgs())
                 args.add(null);
-            res = lambda.getJFunctionCallable().call(null, args);
+            res = Utils.convertToNullValues(lambda.getJFunctionCallable().call(null, args));
         } else if (isLambda(func) || func instanceof Pattern)
             res = Jsonata.current.get().apply(func, funcArgs, null, Jsonata.current.get().environment);
         else
-            res = ((JFunction)func).call(null, funcArgs);
+            res = ((JFunction)func).call(null, (List)((JFunction)func).validate(funcArgs, null));
         return res;
     }
 
@@ -2073,7 +2073,11 @@ public class Functions {
             else
               result.sort((Comparator)comp);
         } else {
-            result.sort(isMixedNumbers(result) ? (Comparator)Utils::compareTo : null);
+            try {
+                result.sort(isMixedNumbers(result) ? (Comparator)Utils::compareTo : null);
+            } catch (ClassCastException e) {
+                throw new JException("D3070", -1);
+            }
         }
 
         return result;
@@ -2464,7 +2468,7 @@ public class Functions {
         }
 
         Object res = Json.parseJson(string(arg, false));
-        return res;
+        return Utils.convertToNullValues(res);
     }
 
     /**

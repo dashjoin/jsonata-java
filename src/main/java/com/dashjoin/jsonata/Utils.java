@@ -207,6 +207,53 @@ public class Utils {
     }
 
     /**
+     * Converts all Java nulls inside the given map or list to {@link Jsonata#NULL_VALUE}.
+     * This is the counterpart of {@link #convertNulls(Object)} for data entering the engine,
+     * where Java null means undefined and NULL_VALUE means JSON null.
+     *
+     * If the given object itself is null, it is returned as is (undefined).
+     * The given object is not modified, only maps and lists that contain a null are copied.
+     *
+     * @param val Object which might contain nulls
+     * @return The object with nested nulls replaced with NULL_VALUE
+     */
+    @SuppressWarnings("unchecked")
+    public static Object convertToNullValues(Object val) {
+        if (val instanceof Map) {
+            Map<Object, Object> map = (Map<Object, Object>)val;
+            Map<Object, Object> copy = null;
+            for (Entry<Object, Object> e : map.entrySet()) {
+                Object v = e.getValue();
+                Object l = v == null ? Jsonata.NULL_VALUE : convertToNullValues(v);
+                if (l != v) {
+                    if (copy == null)
+                        copy = new LinkedHashMap<>(map);
+                    copy.put(e.getKey(), l);
+                }
+            }
+            return copy != null ? copy : map;
+        }
+        if (val instanceof RangeList)
+            return val; // only contains numbers
+        if (val instanceof List) {
+            List<Object> list = (List<Object>)val;
+            List<Object> copy = null;
+            int i = 0;
+            for (Object v : list) {
+                Object l = v == null ? Jsonata.NULL_VALUE : convertToNullValues(v);
+                if (l != v) {
+                    if (copy == null) // clone keeps the flags of a JList
+                        copy = list instanceof JList ? (List<Object>)((JList<Object>)list).clone() : new ArrayList<>(list);
+                    copy.set(i, l);
+                }
+                i++;
+            }
+            return copy != null ? copy : list;
+        }
+        return val;
+    }
+
+    /**
      * Converts all occurrences of {@link Jsonata#NULL_VALUE} in the given object to null.
      *
      * The given object is not modified. Maps and lists that contain a NULL_VALUE

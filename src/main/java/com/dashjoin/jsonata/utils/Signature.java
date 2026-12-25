@@ -49,10 +49,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-import javax.lang.model.type.NullType;
 
 import com.dashjoin.jsonata.Functions;
 import com.dashjoin.jsonata.JException;
+import com.dashjoin.jsonata.Jsonata;
 import com.dashjoin.jsonata.Jsonata.JLambda;
 import com.dashjoin.jsonata.Utils;
 
@@ -138,7 +138,7 @@ public class Signature implements Serializable {
                 symbol = "a";
             else if (value instanceof Map)
                 symbol = "o";
-            else if (value instanceof NullType) // Uli: is this used???
+            else if (value == Jsonata.NULL_VALUE)
                  symbol = "l";
             else
                 // any value can be undefined, but should be allowed to match
