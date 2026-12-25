@@ -976,6 +976,13 @@ public class Functions {
         if (str == null) {
             return null;
         }
+        // like in Node.js: stop at the padding, accept the URL alphabet and skip all other characters, e.g. spaces
+        int end = str.indexOf('=');
+        if (end >= 0)
+            str = str.substring(0, end);
+        str = str.replace('-', '+').replace('_', '/').replaceAll("[^A-Za-z0-9+/]", "");
+        if (str.length() % 4 == 1)
+            str = str.substring(0, str.length() - 1); // a single character is not a full byte
         try {
             return new String(Base64.getDecoder().decode(str), "utf-8");
         } catch (UnsupportedEncodingException e) {
@@ -2351,6 +2358,9 @@ public class Functions {
     // DateTime
     //
 
+    // Regular expression of jsonata-js to match an ISO 8601 formatted timestamp
+    private static final String ISO_8601_REGEX = "\\d{4}(-[01]\\d)?(-[0-3]\\d)?(T[0-2]\\d:[0-5]\\d:[0-5]\\d)?(\\.\\d+)?([+-][0-2]\\d:?[0-5]\\d|Z)?";
+
     /**
      * Converts an ISO 8601 timestamp to milliseconds since the epoch
      *
@@ -2366,6 +2376,10 @@ public class Functions {
         }
 
         if(picture == null) {
+          final String original = timestamp;
+          // a missing month or day defaults to 01
+          if (timestamp.matches(ISO_8601_REGEX))
+            timestamp = timestamp.replaceFirst("^(\\d{4})(?=T|$)", "$1-01").replaceFirst("^(\\d{4}-\\d{2})(?=T|$)", "$1-01");
           if (/*StringUtils.*/isNumeric(timestamp)) {
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy");
             sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
@@ -2381,7 +2395,7 @@ public class Functions {
           }
           catch (RuntimeException e) {
             try {
-              LocalDate ldt = LocalDate.parse(timestamp, DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+              LocalDate ldt = LocalDate.parse(timestamp, DateTimeFormatter.ofPattern("uuuu-MM-dd"));
               return ldt.atStartOfDay().atZone(ZoneId.of("UTC")).toInstant().toEpochMilli();
             }
             catch (DateTimeParseException noZone) {
@@ -2391,7 +2405,7 @@ public class Functions {
                 return LocalDateTime.parse(timestamp).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
               }
               catch (DateTimeParseException noTimestamp) {
-                throw new JException(noTimestamp, "D3110", -1, timestamp, null);
+                throw new JException(noTimestamp, "D3110", -1, original, null);
               }
             }
           }
