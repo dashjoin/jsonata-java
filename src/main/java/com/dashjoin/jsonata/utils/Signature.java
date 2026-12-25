@@ -231,7 +231,7 @@ public class Signature implements Serializable {
                         _param.regex = ( "[" + choice + "m]");
                     } else {
                         // TODO harder
-                        throw new JException("S0402", -1, choice);
+                        throw new JException("S0402", position, choice);
                     }
                     _param.type = ( "(" + choice + ")");
                     position = endParen;
@@ -248,10 +248,10 @@ public class Signature implements Serializable {
                             _prevParam.subtype = signature.substring(position + 1, endPos);
                             position = endPos;
                         } else {
-                            throw new JException("S0401", -1, test);
+                            throw new JException("S0401", position, test);
                         }
                     } else {
-                        throw new JException("S0401", -1, test);
+                        throw new JException("S0401", position, test);
                     }
                     break;
                 }

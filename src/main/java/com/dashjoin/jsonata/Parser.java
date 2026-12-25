@@ -391,6 +391,7 @@ public class Parser implements Serializable {
             }
 
             @Override Symbol nud() {
+                prefix.position = position;
                 return prefix.nud();
                 // expression(70);
                 // type="unary";
@@ -592,6 +593,7 @@ public class Parser implements Serializable {
                 this.type = "lambda";
                 // is the next token a '<' - if so, parse the function signature
                 if (node.id.equals("<")) {
+                    int sigPos = node.position;
                     int depth = 1;
                     String sig = "<";
                     while (depth > 0 && !node.id.equals("{") && !node.id.equals("(end)")) {
@@ -604,7 +606,13 @@ public class Parser implements Serializable {
                         sig += tok.value;
                     }
                     advance(">");
-                    this.signature = new Signature(sig, "lambda");
+                    try {
+                        this.signature = new Signature(sig, "lambda");
+                    } catch (JException err) {
+                        // insert the position into this error
+                        err.location = sigPos + err.location;
+                        throw err;
+                    }
                 }
                 // parse the function body
                 advance("{");
@@ -731,14 +739,14 @@ public class Parser implements Serializable {
         // merged register(new Prefix("{") {
 
             @Override Symbol nud() {
-                return objectParser(null);
+                return objectParser(null, position);
             }
         // });
 
         // register(new Infix("{", Tokenizer.operators.get("{")) {
 
             @Override Symbol led(Symbol left) {
-                return objectParser(left);
+                return objectParser(left, position);
             }
         });
 
@@ -1405,9 +1413,10 @@ public class Parser implements Serializable {
         return result;
     }
 
-    Symbol objectParser(Symbol left) {
+    Symbol objectParser(Symbol left, int position) {
 
         Symbol res = left!=null ? new Infix("{") : new Prefix("{");
+        res.position = position;
 
         List< Symbol[] > a = new ArrayList<>();
         if (!node.id.equals("}")) {

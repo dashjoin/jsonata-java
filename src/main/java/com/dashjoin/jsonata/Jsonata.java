@@ -631,7 +631,7 @@ public class Jsonata {
             } catch(Exception err) {
             if (!(err instanceof JException))
                 throw new JException("Unexpected", expr.position);
-                //err.position = expr.position;
+                ((JException)err).location = expr.position;
                 //err.token = op;
                 throw (JException)err;
             }
@@ -670,7 +670,8 @@ public class Jsonata {
                 throw new JException("Unexpected operator "+op, expr.position);
             }
         } catch(Exception err) {
-            //err.position = expr.position;
+            if (err instanceof JException)
+                ((JException)err).location = expr.position;
             //err.token = op;
             throw err;
         }
@@ -959,7 +960,7 @@ public class Jsonata {
         if (!lcomparable || !rcomparable) {
             throw new JException(
                 "T2010",
-                0, //position,
+                -1, // set in evaluateBinary
                 //stack: (new Error()).stack,
                 op, lhs!=null ? lhs : rhs
             );
@@ -983,7 +984,7 @@ public class Jsonata {
 
             throw new JException(
                 "T2009",
-                0, // location?
+                -1, // set in evaluateBinary
                 // stack: (new Error()).stack,
                 lhs,
                 rhs,
@@ -1708,7 +1709,8 @@ public class Jsonata {
              }
              result = /* await */ apply(proc, evaluatedArgs, input, environment);
          } catch (JException jex) {
-            if (jex.location<0) {
+            // Java: a JFunction has no position, so the check of applyInner is done here
+            if (jex.location<0 || proc instanceof JFunction) {
                 // add the position field to the error
                 jex.location = expr.position;
             }
@@ -1757,7 +1759,9 @@ public class Jsonata {
             try {
                 result = /* await */ applyInner(next, evaluatedArgs, input, environment);
             } catch (JException jex) {
-                // Java: a JFunction has no token, so name the function here
+                // Java: a JFunction has no position and token, so set them here
+                if (next instanceof JFunction)
+                    jex.location = ((Symbol)((Symbol)result).body).procedure.position;
                 throw "variable".equals(((Symbol)((Symbol)result).body).procedure.type) ?
                     jex.withFunctionName(((Symbol)((Symbol)result).body).procedure.value) : jex;
             }
@@ -1849,7 +1853,7 @@ public class Jsonata {
              } else {
                 log.warning("Proc not found "+proc);
                  throw new JException(
-                     "T1006", 0
+                     "T1006", -1
                      //stack: (new Error()).stack
                  );
              }
@@ -1858,8 +1862,9 @@ public class Jsonata {
             //      if (typeof err.token == "undefined" && typeof proc.token !== "undefined") {
             //          err.token = proc.token;
             //      }
-            //      err.position = proc.position;
             //  }
+             if (proc instanceof Symbol && ((Symbol)proc).position != 0)
+                 err.location = ((Symbol)proc).position;
              throw err;
          }
          return result;

@@ -17,7 +17,7 @@ import java.util.List;
  * numbers such as {@code 1.0} or {@code 1e3} come back as {@code Integer} or {@code Long}), a {@code Boolean},
  * a {@link java.util.regex.Pattern} or {@code null}. Operators are always returned as {@code String}.</li>
  * <li>{@link #getType()} may be {@code null} (for example on a group node) and {@link #getPosition()} may be 0
- * (for example on object constructors, paths and groups).</li>
+ * (for example on paths).</li>
  * <li>The view is partial: filter contents, the parts of a condition, function procedures and arguments, the
  * operand of a unary minus and sort terms are not exposed.</li>
  * <li>A filter {@code [...]} applied to a step of an existing path is listed in {@link #getStages()} of that

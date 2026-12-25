@@ -40,7 +40,7 @@ public class Utils {
             double d = ((Number)v).doubleValue();
             isNum = !Double.isNaN(d);
             if (isNum && !Double.isFinite(d)) {
-                throw new JException("D1001", 0, v);
+                throw new JException("D1001", -1, v);
             }
         }
         return isNum;
@@ -204,7 +204,7 @@ public class Utils {
         if (Character.isHighSurrogate(c) && i + 1 < str.length() && Character.isLowSurrogate(str.charAt(i + 1)))
           i++;
         else if (Character.isSurrogate(c))
-          throw new JException("D3140", i, functionName, str);
+          throw new JException("D3140", -1, functionName, str);
       }
     }
 

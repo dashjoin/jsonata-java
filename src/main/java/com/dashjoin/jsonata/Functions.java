@@ -1095,7 +1095,7 @@ public class Functions {
             while (i < str.length() && str.charAt(i) == '%') {
                 int b = i + 2 < str.length() ? hexByte(str.charAt(i + 1), str.charAt(i + 2)) : -1;
                 if (b < 0)
-                    throw new JException("D3140", i, functionName, str);
+                    throw new JException("D3140", -1, functionName, str);
                 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/decodeURI
                 // escapes of the reserved characters ; , / ? : @ & = + $ # are kept
                 if (keepReserved && b < 0x80 && ";,/?:@&=+$#".indexOf(b) >= 0)
@@ -1107,7 +1107,7 @@ public class Functions {
                 sb.append(StandardCharsets.UTF_8.newDecoder()
                     .decode(ByteBuffer.wrap(bytes.toByteArray())));
             } catch (CharacterCodingException e) {
-                throw new JException("D3140", i, functionName, str);
+                throw new JException("D3140", -1, functionName, str);
             }
             if (i < str.length() && str.charAt(i) == '%') {
                 // the run stopped at a reserved escape, which is kept as it is
@@ -1487,7 +1487,7 @@ public class Functions {
 
         if (arg.doubleValue() < 0) {
             throw new JException("D3060",
-                1,
+                -1,
                 arg
             );
         }
@@ -1512,7 +1512,7 @@ public class Functions {
 
         if (!Double.isFinite(result)) {
             throw new JException("D3061",
-                1,
+                -1,
                 arg,
                 exp
             );
@@ -1744,7 +1744,7 @@ public class Functions {
                     hasFoundMatch = true;
                 } else {
                     throw new JException("D3138",
-                        i
+                        -1
                     );
                 }
             }
@@ -1805,7 +1805,7 @@ public class Functions {
         var arity = getFunctionArity(func);
         if (arity < 2) {
             throw new JException("D3050",
-                1
+                -1
             );
         }
 

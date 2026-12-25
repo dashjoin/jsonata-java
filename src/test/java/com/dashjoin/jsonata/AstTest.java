@@ -18,7 +18,7 @@ public class AstTest {
     AstNode root = jsonata("{ \"email\": E }").ast();
     Assertions.assertEquals("unary", root.getType());
     Assertions.assertEquals("{", root.getValue());
-    Assertions.assertEquals(0, root.getPosition());
+    Assertions.assertEquals(1, root.getPosition());
     Assertions.assertEquals(1, root.getObjectPairs().size());
     AstNode key = root.getObjectPairs().get(0).get(0);
     Assertions.assertEquals("string", key.getType());
