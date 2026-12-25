@@ -749,7 +749,7 @@ public class Functions {
         if (limit!=null)
             max = limit;
 
-        for (int i=0; i < matches.size(); i++) {
+        for (int i=0; i < matches.size() && i < max; i++) {
             Map m = new LinkedHashMap<>();
             RegexpMatch rm = matches.get(i);
             // Convert to JSON map:
@@ -757,8 +757,6 @@ public class Functions {
             m.put("index", rm.index);
             m.put("groups", rm.groups);
             result.add(m);
-            if (i>=max)
-                break;
         }
         return (List)result;
     }

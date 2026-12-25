@@ -113,4 +113,18 @@ public class RegexTest {
                 () -> Jsonata.jsonata("('abc' ~> /x*/).next()").evaluate(null));
         Assertions.assertEquals("D1004", ex.getError());
     }
+
+    /**
+     * The optional limit of $match is the maximum number of matches to return,
+     * as in jsonata-js.
+     */
+    @Test
+    public void testMatchLimit() {
+        Assertions.assertNull(Jsonata.jsonata("$match('ababab', /ab/, 0)").evaluate(null));
+        Assertions.assertEquals(0, Jsonata.jsonata("$match('ababab', /ab/, 1).index").evaluate(null));
+        Assertions.assertEquals(List.of(0, 2), Jsonata.jsonata("$match('ababab', /ab/, 2).index").evaluate(null));
+        Assertions.assertEquals(List.of(0, 2, 4), Jsonata.jsonata("$match('ababab', /ab/, 3).index").evaluate(null));
+        Assertions.assertEquals(List.of(0, 2, 4), Jsonata.jsonata("$match('ababab', /ab/, 5).index").evaluate(null));
+        Assertions.assertEquals(List.of(0, 2, 4), Jsonata.jsonata("$match('ababab', /ab/).index").evaluate(null));
+    }
 }
