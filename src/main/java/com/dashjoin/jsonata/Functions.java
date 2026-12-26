@@ -211,11 +211,10 @@ public class Functions {
           }
             
           // TODO: this really should be in the jackson serializer
-          BigDecimal bd = new BigDecimal((Double)arg, new MathContext(15));
-          String res = bd.stripTrailingZeros().toString();
+          BigDecimal bd = new BigDecimal((Double)arg, new MathContext(15)).stripTrailingZeros();
+          // rounding can result in a whole number, which must not use an exponent: 2.3*100 is 230, not 2.3e+2
+          String res = bd.scale() < 0 ? bd.toPlainString() : bd.toString();
           
-          if (res.indexOf("E+") > 0)
-            res = res.replace("E+", "e+");
           if (res.indexOf("E-") > 0)
             res = res.replace("E-", "e-");
           
