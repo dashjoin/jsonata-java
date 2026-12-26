@@ -173,6 +173,14 @@ public class StringTest {
     Assertions.assertEquals("😀---", jsonata("$pad('😀', 4, '-')").evaluate(null));
   }
 
+  @Test
+  public void substringLargeIndicesTest() {
+    Assertions.assertEquals("ello", jsonata("$substring('hello', 1, 3000000000)").evaluate(null));
+    Assertions.assertEquals("", jsonata("$substring('hello', 4294967297)").evaluate(null));
+    Assertions.assertEquals("he", jsonata("$substring('hello', -4294967295, 2)").evaluate(null));
+    Assertions.assertEquals("", jsonata("$substring('hello', 1, -4294967294)").evaluate(null));
+  }
+
   /**
    * $encodeUrl works like encodeURI of JavaScript
    */

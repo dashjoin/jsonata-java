@@ -373,24 +373,10 @@ public class Functions {
             return _length == null ? str : "";
         }
 
-        Integer start = _start.intValue();
-        Integer length = _length!=null ? _length.intValue() : null;
-
-        // not used: var strArray = stringToArray(str);
-        var strLength = str.length();
-
-        if (strLength + start < 0) {
-            start = 0;
-        }
-
-        if (length != null) {
-            if (length <= 0) {
-                return "";
-            }
-            return substr(str, start, length);
-        }
-
-        return substr(str, start, strLength);
+        // Saturate out-of-range indices instead of wrapping them via Number.intValue().
+        int start = (int) _start.doubleValue();
+        Integer length = _length == null ? null : (int) _length.doubleValue();
+        return substr(str, start, length);
     }
 
 
