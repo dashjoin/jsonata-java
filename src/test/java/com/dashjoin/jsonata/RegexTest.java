@@ -88,6 +88,28 @@ public class RegexTest {
                         + "function($m) { $string($m.groups) })").evaluate(null));
     }
 
+    @Test
+    public void testReplaceFunctionMatchOffsets() {
+        Assertions.assertEquals("a1:2c",
+                Jsonata.jsonata("$replace('abc', /b/, function($m) { $m.start & ':' & $m.end })").evaluate(null));
+        Assertions.assertEquals("amatch,start,end,groups,nextc",
+                Jsonata.jsonata("$replace('abc', /b/, function($m) { $join($keys($m), ',') })").evaluate(null));
+    }
+
+    @Test
+    public void testReplaceFunctionNextDoesNotAdvanceReplacement() {
+        Assertions.assertEquals("[b] [c] [-]",
+                Jsonata.jsonata("$replace('a1 b2 c3', /([a-z])([0-9])/, function($m) { '[' & "
+                        + "($exists($m.next()) ? $m.next().groups[0] : '-') & ']' })").evaluate(null));
+    }
+
+    @Test
+    public void testReplaceFunctionNextCanSeePastReplacementLimit() {
+        Assertions.assertEquals("[b] b2 c3",
+                Jsonata.jsonata("$replace('a1 b2 c3', /([a-z])([0-9])/, "
+                        + "function($m) { '[' & $m.next().groups[0] & ']' }, 1)").evaluate(null));
+    }
+
     /**
      * https://github.com/dashjoin/jsonata-java/issues/146
      * A regex called as a function reports only the capture groups in "groups".

@@ -27,6 +27,7 @@ package com.dashjoin.jsonata;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -39,6 +40,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -1859,8 +1861,7 @@ public class Jsonata {
                 for (Object s : (List)validatedArgs) {
                 //System.err.println("PAT "+proc+" input "+s);
                     if (s instanceof String) {
-                        Matcher matcher = ((Pattern) proc).matcher((String) s);
-                        _res.add(regexClosure(matcher));
+                        _res.add(regexClosure((Pattern) proc, (String) s, 0));
                     }
                 }
                 if (_res.size() == 1) {
@@ -1888,40 +1889,41 @@ public class Jsonata {
          return result;
      }
 
-    private static Map regexClosure(Matcher matcher) {
-        return regexClosure(matcher, 0);
+    private static Map<String, Object> regexClosure(Pattern pattern, String input, int fromIndex) {
+        Matcher matcher = pattern.matcher(input);
+        return matcher.find(fromIndex) ? Collections.unmodifiableMap(regexMatch(pattern, input, matcher)) : null;
     }
 
     /**
-     * Returns the next match starting at fromIndex, in the format of jsonata-js evaluateRegex:
-     * match, start, end, groups (capture groups only) and next
+     * Returns the JSONata match object used by a regex function or replacement callback.
      */
-    private static Map regexClosure(Matcher matcher, int fromIndex) {
-        if (matcher.find(fromIndex)) {
-            int end = matcher.end();
-            List<String> groups = new ArrayList<>();
-            for (int g = 1; g <= matcher.groupCount(); g++)
-                groups.add(matcher.group(g));
-            return Map.of(
-                    "match", matcher.group(),
-                    "start", matcher.start(),
-                    "end", end,
-                    "groups", groups,
-                    "next", (Fn0<Map>) () -> {
-                        if (end >= matcher.regionEnd())
-                            return null;
-                        Map next = regexClosure(matcher, end);
-                        if (next != null && "".equals(next.get("match")))
-                            // matches zero length string; this will never progress
-                            throw new JException("D1004", -1, matcher.pattern().pattern());
-                        return next;
-                    }
-            );
-        } else {
-            return null;
+    static Map<String, Object> regexMatch(Pattern pattern, String input, MatchResult match) {
+        int end = match.end();
+        List<String> groups = new ArrayList<>();
+        for (int group = 1; group <= match.groupCount(); group++) {
+            groups.add(match.group(group));
         }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("match", match.group());
+        result.put("start", match.start());
+        result.put("end", end);
+        result.put("groups", groups);
+        result.put("next", (Fn0<Map<String, Object>>) () -> {
+            if (end >= input.length()) {
+                return null;
+            }
+            // Use a separate matcher so the callback cannot move the replacement cursor.
+            Map<String, Object> next = regexClosure(pattern, input, end);
+            if (next != null && "".equals(next.get("match"))) {
+                // A zero-length next match would not advance the cursor.
+                throw new JException("D1004", -1, pattern.pattern());
+            }
+            return next;
+        });
+        return result;
     }
- 
+
      /**
       * Evaluate lambda against input data
       * @param {Object} expr - JSONata expression

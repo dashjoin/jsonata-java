@@ -865,26 +865,6 @@ public class Functions {
     }
 
     /**
-     * Converts Java MatchResult to the Jsonata object format
-     * @param mr
-     * @return
-     */
-    static Map toJsonataMatch(MatchResult mr) {
-        Map obj = new LinkedHashMap<>();
-        obj.put("match", mr.group());
-
-        List groups = new ArrayList<>();
-        // Collect the capture groups only, like $match does.
-        // Group 0 is the whole match, which is reported in "match".
-        for (int i=1; i<=mr.groupCount(); i++)
-            groups.add(mr.group(i));
-
-        obj.put("groups", groups);
-
-        return obj;
-    }
-
-    /**
      * Regexp Replace with replacer function
      * @param s
      * @param pattern
@@ -894,9 +874,8 @@ public class Functions {
      */
     static String safeReplaceAllFn(String s, Pattern pattern, Object fn, int max) {
         Matcher m = pattern.matcher(s);
-        String r = null;
-        r = replaceMatches(m, t -> { try {
-            Object res = funcApply(fn, List.of(toJsonataMatch(t)));
+        return replaceMatches(m, t -> { try {
+            Object res = funcApply(fn, List.of(Jsonata.regexMatch(pattern, s, t)));
             if (res instanceof String)
                 return Matcher.quoteReplacement((String)res); // the result is literal text
             else
@@ -907,7 +886,6 @@ public class Functions {
             throw new RuntimeException(e); // checked exceptions are not allowed here
         }
         }, max);
-        return r;
     }
 
     /**
