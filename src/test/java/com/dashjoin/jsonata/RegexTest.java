@@ -115,6 +115,26 @@ public class RegexTest {
     }
 
     /**
+     * A capture group that did not take part in the match is undefined, not null.
+     */
+    @Test
+    public void testUnmatchedGroupIsUndefined() {
+        String r = "/(\\d+)(\\.\\d+)?/";
+        Assertions.assertEquals("[12] [3.5]", Jsonata.jsonata(
+                "$replace('12 3.5', " + r + ", function($m) { '[' & $m.groups[0] & $m.groups[1] & ']' })").evaluate(null));
+        Assertions.assertEquals("i f", Jsonata.jsonata(
+                "$replace('12 3.5', " + r + ", function($m) { $exists($m.groups[1]) ? 'f' : 'i' })").evaluate(null));
+        Assertions.assertEquals(Map.of("int", "12"), Jsonata.jsonata(
+                "$match('12', " + r + ").{'int': groups[0], 'frac': groups[1]}").evaluate(null));
+        Assertions.assertEquals("none", Jsonata.jsonata("$match('12', " + r + ").groups[-1] ?? 'none'").evaluate(null));
+        Assertions.assertEquals(".5", Jsonata.jsonata("$match('12 3.5', " + r + ").groups[1]").evaluate(null));
+        Assertions.assertEquals(false, Jsonata.jsonata("$exists(('12' ~> " + r + ").groups[1])").evaluate(null));
+        // the position of the other groups does not change
+        Assertions.assertEquals("b", Jsonata.jsonata("$match('b', /(a)|(b)/).groups[1]").evaluate(null));
+        Assertions.assertEquals(2, Jsonata.jsonata("$count($match('b', /(a)|(b)/).groups)").evaluate(null));
+    }
+
+    /**
      * The optional limit of $match is the maximum number of matches to return,
      * as in jsonata-js.
      */
