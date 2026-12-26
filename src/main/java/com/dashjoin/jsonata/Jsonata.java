@@ -564,13 +564,10 @@ public class Jsonata {
             }
             if (0<=index && index<((List)input).size()) {
                 var item = ((List)input).get((int)index);
-                // Preserve JSON null at this index (vs. out-of-bounds, which is undefined)
-                if (item == null) {
-                    item = NULL_VALUE;
-                }
                 if(item instanceof List) {
                     results = (List)item;
-                } else {
+                } else if (item != null) {
+                    // JSON null is NULL_VALUE, Java null is undefined, e.g. a regex group that did not match
                     results.add(item);
                 }
             }
@@ -2368,7 +2365,9 @@ public class Jsonata {
                 if (function!=null) {
                     return Utils.convertToNullValues(function.call(input, args));
                 } else {
-                    return Functions.call(methodInstance, method, args);
+                    Object res = Functions.call(methodInstance, method, args);
+                    // built-in functions return NULL_VALUE for JSON null, a Java null in their result is undefined
+                    return method.getDeclaringClass() == Functions.class ? res : Utils.convertToNullValues(res);
                 }
             } catch (JException e) {
                 throw e;

@@ -47,6 +47,10 @@ public class NullSafetyTest {
         Assertions.assertEquals(code, e.getError(), expression);
     }
 
+    public static List<Object> listWithNull() {
+        return Arrays.asList(null, 1);
+    }
+
     /** Java null inside lists and maps, as produced by common JSON parsers */
     static Map<String, Object> inputWithNulls() {
         Map<String, Object> o = new LinkedHashMap<>();
@@ -97,6 +101,9 @@ public class NullSafetyTest {
         Assertions.assertEquals(expected, expr.evaluate(null));
         expr = jsonata("$f().$type($)");
         expr.registerFunction("f", new Jsonata.JFunction((input, args) -> list, null));
+        Assertions.assertEquals(expected, expr.evaluate(null));
+
+        expr.registerFunction("f", Jsonata.function("f", "<:a>", NullSafetyTest.class, null, "listWithNull"));
         Assertions.assertEquals(expected, expr.evaluate(null));
 
         Assertions.assertEquals(expected, jsonata("$clone([null,1]).$type($)").evaluate(null));
