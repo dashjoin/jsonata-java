@@ -365,4 +365,76 @@ public class ThreadSafetyTest {
             pool.shutdown();
         }
     }
+
+    /**
+     * Evaluates expr on another thread while the current thread is inside an evaluation
+     */
+    static Object evalOnOtherThread(Jsonata expr, Object input) {
+        try {
+            return CompletableFuture.supplyAsync(() -> expr.evaluate(input)).get(10, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Test
+    public void testRootInputWithCachedInstance() throws Exception {
+        Jsonata expr = jsonata("($x := id; $sum([1,2,3]); [$$.id, $x])");
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Future<Integer>> futures = new ArrayList<>();
+            for (int t = 0; t < 4; t++) {
+                int offset = t * 5000;
+                futures.add(pool.submit(() -> {
+                    int wrong = 0;
+                    for (int i = offset; i < offset + 5000; i++)
+                        if (!Arrays.asList(i, i).equals(expr.evaluate(Map.of("id", i))))
+                            wrong++;
+                    return wrong;
+                }));
+            }
+            for (Future<Integer> f : futures)
+                assertEquals(0, f.get());
+        } finally {
+            pool.shutdown();
+        }
+    }
+
+    @Test
+    public void testVariablesNotVisibleInOtherEvaluation() {
+        Jsonata expr = jsonata("first ? ($x := 1; $other()) : [$exists($x), $exists($binding)]");
+        expr.registerFunction("other", () -> evalOnOtherThread(expr, Map.of("first", false)));
+        Jsonata.Frame bindings = expr.createFrame();
+        bindings.bind("binding", 1);
+        assertEquals(Arrays.asList(false, false), expr.evaluate(Map.of("first", true), bindings));
+
+        // same thread
+        expr.registerFunction("other", () -> expr.evaluate(Map.of("first", false)));
+        assertEquals(Arrays.asList(false, false), expr.evaluate(Map.of("first", true), bindings));
+    }
+
+    @Test
+    public void testOtherExpressionKeepsItsFunctions() {
+        // a and b are created on this thread, b is evaluated on another thread while a is running
+        Jsonata a = jsonata("$other()");
+        Jsonata b = jsonata("$seven()");
+        b.registerFunction("seven", () -> 7);
+        a.registerFunction("other", () -> evalOnOtherThread(b, null));
+        assertEquals(7, a.evaluate(null));
+    }
+
+    @Test
+    public void testVariablesDoNotPersist() {
+        Jsonata expr = jsonata("[$exists($x), $x := 1]");
+        assertEquals(Arrays.asList(false, 1), expr.evaluate(null));
+        assertEquals(Arrays.asList(false, 1), expr.evaluate(null));
+    }
+
+    @Test
+    public void testCallFunctionAfterEvaluation() throws Throwable {
+        Object lambda = jsonata("function($x){$map($x, function($v){$v + 1})}").evaluate(null);
+        assertEquals(Arrays.asList(2, 3), Functions.funcApply(lambda, Arrays.asList(Arrays.asList(1, 2))));
+        Object keys = jsonata("$keys").evaluate(null);
+        assertEquals(Arrays.asList("a"), Functions.funcApply(keys, Arrays.asList(Map.of("a", 1))));
+    }
 }

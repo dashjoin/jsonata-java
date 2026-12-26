@@ -2679,6 +2679,9 @@ public class Jsonata {
             throw err;
         }
         environment = createFrame(staticFrame);
+        // used if a function returned by an evaluation is called later on
+        environment.base = environment;
+        environment.time = System.currentTimeMillis();
 
         // Note: now and millis are implemented in Functions
         //  environment.bind("now", defineFunction(function(picture, timezone) {
@@ -2695,8 +2698,9 @@ public class Jsonata {
         //      jsonata.RegexEngine = RegExp;
         //  }
 
-        // Set instance for this thread
-        current.set(this);
+        // Set instance for this thread. This must be a copy: input and environment of the
+        // thread's instance change during an evaluation, but other threads can use this instance
+        current.set(new Jsonata(this));
     }
 
     /**
@@ -2771,18 +2775,14 @@ public class Jsonata {
             throw new JException("S0500", 0);
         }
 
-        Frame exec_env;
+        // Java: each evaluation has its own frame, so that evaluations of the same
+        // expression do not see each other's input, variables and timestamp
+        Frame exec_env = createFrame(environment);
         if (bindings != null) {
-            //var exec_env;
-            // the variable bindings have been passed in - create a frame to hold these
-            exec_env = createFrame(environment);
+            // add any variable bindings that have been passed in
             for (var v : bindings.bindings.keySet()) {
                 exec_env.bind(v, Utils.convertToNullValues(bindings.lookup(v)));
             }
-        } else {
-            // Java: always use a per evaluation frame, so that concurrent evaluations
-            // of the same expression do not overwrite each other's timestamp
-            exec_env = createFrame(environment);
         }
         // Java: null inside the input is JSON null, not undefined
         input = Utils.convertToNullValues(input);
