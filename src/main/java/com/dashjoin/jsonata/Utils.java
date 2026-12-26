@@ -188,14 +188,18 @@ public class Utils {
     public static Number convertNumber(Number n) {
         // Use long if the number is not fractional
         if (!isNumeric(n)) return null;
-        if (n.longValue()==n.doubleValue()) {
-            long l = n.longValue();
+        double value = n.doubleValue();
+        long integral = n.longValue();
+        // Long.MAX_VALUE rounds to 2^63 as a double. A saturated long conversion
+        // can therefore compare equal even when the input is outside the long range.
+        if (integral == value && (value < 0x1.0p63 || n instanceof Long)) {
+            long l = integral;
             if (((int)l)==l)
                 return (int)l;
             else
                 return l;
         }
-        return n.doubleValue();
+        return value;
     }
 
     public static void checkUrl(String str) {

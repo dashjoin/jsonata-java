@@ -141,6 +141,15 @@ public class WrongResultsTest {
         assertEquals(1.5, eval("$abs(a)", Map.of("a", -1.5f)));
         assertEquals(1.5, eval("$abs(a)", Map.of("a", new BigDecimal("-1.5"))));
         assertEquals(3L, ((Number)eval("$abs(-3)")).longValue());
+        assertEquals(0x1.0p63, eval("$abs(-9223372036854775808)"));
+        assertEquals(0x1.0p63, eval("$abs(a)", Map.of("a", Long.MIN_VALUE)));
+    }
+
+    @Test
+    public void positiveLongBoundary() {
+        assertEquals(0x1.0p63, eval("9223372036854775808"));
+        assertEquals(Long.MAX_VALUE, Utils.convertNumber(Long.MAX_VALUE));
+        assertEquals(Long.MIN_VALUE, Utils.convertNumber(-0x1.0p63));
     }
 
     @Test

@@ -1427,8 +1427,8 @@ public class Functions {
             return null;
         }
 
-        return arg instanceof Integer || arg instanceof Long ?
-            Math.abs(arg.longValue()) : Math.abs(arg.doubleValue());
+        // The magnitude of Long.MIN_VALUE fits in a double, but not in a long.
+        return Math.abs(arg.doubleValue());
     }
 
     /**
