@@ -123,6 +123,20 @@ public class WrongResultsTest {
     }
 
     @Test
+    public void stringOfFractionRoundedToWholeNumber() {
+        // 2.3*100 is 229.99999999999997
+        assertEquals("230", eval("$string(2.3*100)"));
+        assertEquals("-230", eval("$string(-2.3*100)"));
+        assertEquals("Total: 230", eval("'Total: ' & 2.3*100"));
+        assertEquals("{\"a\":[700]}", eval("$string({'a':[0.07*10000]})"));
+        assertEquals("1000000", eval("$string(999999.9999999999)"));
+        assertEquals("1000000000000000", eval("$string(999999999999999.9)"));
+        assertEquals("231", eval("$string(2.31*100)"));
+        assertEquals("1e-7", eval("$string(0.0000001)"));
+        assertEquals("0.000001", eval("$string(0.000001)"));
+    }
+
+    @Test
     public void abs() {
         assertEquals(1.5, eval("$abs(a)", Map.of("a", -1.5f)));
         assertEquals(1.5, eval("$abs(a)", Map.of("a", new BigDecimal("-1.5"))));
