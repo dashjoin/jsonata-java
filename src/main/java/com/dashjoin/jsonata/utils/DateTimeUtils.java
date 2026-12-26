@@ -834,27 +834,29 @@ public class DateTimeUtils implements Serializable {
                 componentValue = formatInteger(Integer.parseInt(componentValue), markerSpec.integerFormat);
             }
         } else if (markerSpec.component == 'f') {
-            componentValue = formatInteger(Integer.parseInt(componentValue), markerSpec.integerFormat);
+            if (markerSpec.integerFormat != null && markerSpec.integerFormat.primary == formats.DECIMAL) {
+                componentValue = formatFractionalSeconds(Integer.parseInt(componentValue), markerSpec);
+            } else {
+                componentValue = formatInteger(Integer.parseInt(componentValue), markerSpec.integerFormat);
+            }
         } else if (markerSpec.component == 'Z' || markerSpec.component == 'z') {
             int offset = offsetHours * 100 + offsetMinutes;
             if (markerSpec.integerFormat.regular) {
-                componentValue = formatInteger(offset, markerSpec.integerFormat);
+                componentValue = formatInteger(Math.abs(offset), markerSpec.integerFormat);
             } else {
                 int numDigits = markerSpec.integerFormat.mandatoryDigits;
                 if (numDigits == 1 || numDigits == 2) {
-                    componentValue = formatInteger(offsetHours, markerSpec.integerFormat);
+                    componentValue = formatInteger(Math.abs(offsetHours), markerSpec.integerFormat);
                     if (offsetMinutes != 0) {
-                        componentValue += ":" + formatInteger(offsetMinutes, "00");
+                        componentValue += ":" + formatInteger(Math.abs(offsetMinutes), "00");
                     }
                 } else if (numDigits == 3 || numDigits == 4) {
-                    componentValue = formatInteger(offset, markerSpec.integerFormat);
+                    componentValue = formatInteger(Math.abs(offset), markerSpec.integerFormat);
                 } else {
                     throw new JException("D3134", -1);
                 }
             }
-            if (offset >= 0) {
-                componentValue = "+" + componentValue;
-            }
+            componentValue = (offset < 0 ? "-" : "+") + componentValue;
             if (markerSpec.component == 'z') {
                 componentValue = "GMT" + componentValue;
             }
@@ -870,6 +872,51 @@ public class DateTimeUtils implements Serializable {
             }
         }
         return componentValue;
+    }
+
+    /**
+     * §9.8.4.5 Formatting Fractional Seconds: the digits are padded and cut on the right
+     */
+    private static String formatFractionalSeconds(int millis, SpecPart markerSpec) {
+        String picture = markerSpec.presentation1;
+        // append an empty modifier, so that a semicolon in the picture remains a grouping separator
+        Format format = analyseIntegerPicture(picture + ";");
+        int minDigits = format.mandatoryDigits;
+        int maxDigits = minDigits + format.optionalDigits;
+        if (markerSpec.width != null) {
+            if (markerSpec.width.getLeft() != null) {
+                minDigits = Math.max(minDigits, markerSpec.width.getLeft());
+            }
+            maxDigits = Math.max(maxDigits, minDigits);
+            if (markerSpec.width.getRight() != null) {
+                maxDigits = Math.max(maxDigits, markerSpec.width.getRight());
+            }
+        } else if (picture.length() == 1) {
+            maxDigits = 3; // a single digit allows the full millisecond precision
+        }
+
+        String fraction = String.format(Locale.ROOT, "%03d", millis).replaceAll("0+$", "");
+        fraction = Functions.rightPad(fraction, minDigits, "0");
+        // cut without rounding, which could carry into the seconds
+        fraction = fraction.substring(0, Math.min(fraction.length(), maxDigits));
+
+        // the grouping separators are at the same positions as in the picture, counted from the left
+        StringBuilder result = new StringBuilder();
+        int position = 0;
+        for (char c : picture.toCharArray()) {
+            if (position == fraction.length()) {
+                break;
+            }
+            if (c == '#' || (c >= format.zeroCode && c <= format.zeroCode + 9)) {
+                result.append((char) (fraction.charAt(position++) - '0' + format.zeroCode));
+            } else {
+                result.append(c);
+            }
+        }
+        while (position < fraction.length()) {
+            result.append((char) (fraction.charAt(position++) - '0' + format.zeroCode));
+        }
+        return result.toString();
     }
 
     private static String getDateTimeFragment(LocalDateTime date, Character component) {
@@ -997,7 +1044,7 @@ public class DateTimeUtils implements Serializable {
             boolean timeA = isType(tmA, mask);
             boolean timeB = !timeA && isType(tmB, mask);
 
-            String dateComps = dateB ? "YB" : dateC ? "XxwF" : dateD ? "XWF" : "YMD";
+            String dateComps = dateB ? "Yd" : dateC ? "XxwF" : dateD ? "XWF" : "YMD";
             String timeComps = timeB ? "Phmsf" : "Hmsf";
             String comps = dateComps + timeComps;
 
@@ -1088,6 +1135,8 @@ public class DateTimeUtils implements Serializable {
                 regex += "[-+][0-9]+";
                 if (separator) {
                     regex += part.integerFormat.groupingSeparators.get(0).character + "[0-9]+";
+                } else if (part.integerFormat.mandatoryDigits <= 2) {
+                    regex += "(?::[0-9]{2})?";
                 }
                 res = new MatcherPart(regex) {
 
@@ -1095,27 +1144,31 @@ public class DateTimeUtils implements Serializable {
                         if (part.component == 'z') {
                             value = value.substring(3);
                         }
+                        // the sign applies to the hours and the minutes, also in -00:30
+                        int sign = value.charAt(0) == '-' ? -1 : 1;
+                        value = value.substring(1);
                         int offsetHours = 0, offsetMinutes = 0;
-                        if (separator) {
-                            offsetHours = Integer.parseInt(value.substring(0, value.indexOf(part.integerFormat.groupingSeparators.get(0).character)));
-                            offsetMinutes = Integer.parseInt(value.substring(value.indexOf(part.integerFormat.groupingSeparators.get(0).character) + 1));
+                        int separatorPos = value.indexOf(separator ? part.integerFormat.groupingSeparators.get(0).character : ":");
+                        if (separatorPos != -1) {
+                            offsetHours = Integer.parseInt(value.substring(0, separatorPos));
+                            offsetMinutes = Integer.parseInt(value.substring(separatorPos + 1));
                         } else {
-                            int numdigits = value.length() - 1;
+                            int numdigits = value.length();
                             if (numdigits <= 2) {
                                 offsetHours = Integer.parseInt(value);
                             } else {
-                                offsetHours = Integer.parseInt(value.substring(0, 3));
-                                offsetMinutes = Integer.parseInt(value.substring(3));
+                                offsetHours = Integer.parseInt(value.substring(0, numdigits - 2));
+                                offsetMinutes = Integer.parseInt(value.substring(numdigits - 2));
                             }
                         }
-                        return offsetHours * 60 + offsetMinutes;
+                        return sign * (offsetHours * 60 + offsetMinutes);
                     }
                 };
             } else if (part.component == 'f') {
                 res = new MatcherPart("[0-9]+") {
                     public int parse(String value) {
                         // return parseFloat('0.' + value.substring(0, 3)) * 1000;
-                        return Integer.parseInt(value.substring(0,3));
+                        return Integer.parseInt((value + "00").substring(0, 3));
                     }
                 };
             } else if (part.integerFormat != null) {
@@ -1126,23 +1179,21 @@ public class DateTimeUtils implements Serializable {
                 if (part.component == 'M' || part.component == 'x') {
                     for (int i = 0; i < months.length; i++) {
                         if (part.width != null && part.width.getRight() != null) {
-                            lookup.put(months[i].substring(0, part.width.getRight()), i + 1);
+                            lookup.put(months[i].substring(0, part.width.getRight()).toUpperCase(Locale.ROOT), i + 1);
                         } else {
-                            lookup.put(months[i], i + 1);
+                            lookup.put(months[i].toUpperCase(Locale.ROOT), i + 1);
                         }
                     }
                 } else if (part.component == 'F') {
                     for (int i = 1; i < days.length; i++) {
                         if (part.width != null && part.width.getRight() != null) {
-                            lookup.put(days[i].substring(0, part.width.getRight()), i);
+                            lookup.put(days[i].substring(0, part.width.getRight()).toUpperCase(Locale.ROOT), i);
                         } else {
-                            lookup.put(days[i], i);
+                            lookup.put(days[i].toUpperCase(Locale.ROOT), i);
                         }
                     }
                 } else if (part.component == 'P') {
-                    lookup.put("am", 0);
                     lookup.put("AM", 0);
-                    lookup.put("pm", 1);
                     lookup.put("PM", 1);
                 } else {
                     throw new JException("D3133", -1, part.component);
@@ -1150,7 +1201,8 @@ public class DateTimeUtils implements Serializable {
                 res = new MatcherPart(regex) {
 
                     public int parse(String value) {
-                        Integer res = lookup.get(value);
+                        // the timestamp is matched in any case, so [MN] and [Mn] read APRIL and april
+                        Integer res = lookup.get(value.toUpperCase(Locale.ROOT));
                         if (res == null)
                             throw new UnsupportedOperationException("unknown name"); // ignored, i.e. undefined like in JS
                         return res;
