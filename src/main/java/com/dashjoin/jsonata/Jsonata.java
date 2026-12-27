@@ -708,6 +708,13 @@ public class Jsonata {
     /* async */ Object evaluateUnary(Symbol expr, Object input, Frame environment) {
         Object result = null;
 
+        if (expr.literal != null) {
+            result = copyLiteral(expr.literal);
+            if (expr.consarray)
+                ((JList)result).cons = true;
+            return result;
+        }
+
         switch ((String)""+expr.value) { // Uli was: expr.value - where is value set???
             case "-":
                 result = /* await */ evaluate(expr.expression, input, environment);
@@ -758,6 +765,20 @@ public class Jsonata {
         return result;
     }
  
+    static Object copyLiteral(Object literal) {
+        if (literal instanceof List) {
+            JList<Object> copy = new JList<>((List)literal);
+            copy.replaceAll(Jsonata::copyLiteral);
+            return copy;
+        }
+        if (literal instanceof Map) {
+            Map<Object, Object> copy = new LinkedHashMap<>((Map)literal);
+            copy.replaceAll((key, value) -> copyLiteral(value));
+            return copy;
+        }
+        return literal;
+    }
+
     /**
      * Evaluate name object against input data
     * @param {Object} expr - JSONata expression

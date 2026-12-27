@@ -32,7 +32,9 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -149,6 +151,8 @@ public class Parser implements Serializable {
 
         List<Symbol> expressions;
 
+        transient Object literal;
+
         // processAST error handling
         public JException error;
         public Object signature;
@@ -208,6 +212,45 @@ public class Parser implements Serializable {
 
 */
             //return s;
+        }
+
+        Object literalValue() {
+            if (type == null || predicate != null || group != null || keepArray)
+                return null;
+            switch (type) {
+                case "string":
+                case "number":
+                case "value":
+                    return value != null ? value : Jsonata.NULL_VALUE;
+                case "regex":
+                    return value;
+                case "unary":
+                    return literal;
+                default:
+                    return null;
+            }
+        }
+
+        void foldLiterals() {
+            if (expressions != null) {
+                List<Object> list = new Utils.JList<>(expressions.size());
+                for (Symbol item : expressions) {
+                    Object v = item.literalValue();
+                    if (v == null)
+                        return;
+                    list.add(v);
+                }
+                literal = list;
+            } else if (lhsObject != null) {
+                Map<Object, Object> map = new LinkedHashMap<>();
+                for (Symbol[] pair : lhsObject) {
+                    Object k = pair[0].literalValue();
+                    Object v = pair[1].literalValue();
+                    if (!(k instanceof String) || v == null || map.put(k, v) != null)
+                        return;
+                }
+                literal = map;
+            }
         }
 
         public Symbol create() {
@@ -1278,6 +1321,7 @@ public class Parser implements Serializable {
                         pushAncestry(result, result.expression);
                     }
                 }
+                result.foldLiterals();
                 break; // unary
             }
 
