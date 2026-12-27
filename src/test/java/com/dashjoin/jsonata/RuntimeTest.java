@@ -1,6 +1,7 @@
 package com.dashjoin.jsonata;
 
 import static com.dashjoin.jsonata.Jsonata.jsonata;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -68,6 +69,32 @@ public class RuntimeTest {
     var frame = expr.createFrame();
     frame.setRuntimeBounds(1000, 10);
     Assertions.assertThrows(JException.class, () -> expr.evaluate(null, frame));
+  }
+
+  @Test
+  public void testRuntimeBoundsTimeoutWithoutFunctionCalls() {
+    var expr = jsonata("[1..5000000][$ < 0]");
+    var frame = expr.createFrame();
+    frame.setRuntimeBounds(20, 100);
+    Assertions.assertThrows(JException.class, () -> expr.evaluate(null, frame));
+  }
+
+  @Test
+  public void testRuntimeBoundsTimeoutWithSlowFunction() {
+    var calls = new AtomicInteger();
+    var expr = jsonata("[$slow(), $slow(), $slow()]");
+    var frame = expr.createFrame();
+    frame.bind("slow", (Jsonata.Fn0<Integer>) () -> {
+      try {
+        Thread.sleep(50);
+      } catch (InterruptedException e) {
+        throw new IllegalStateException(e);
+      }
+      return calls.incrementAndGet();
+    });
+    frame.setRuntimeBounds(20, 100);
+    Assertions.assertThrows(JException.class, () -> expr.evaluate(null, frame));
+    Assertions.assertEquals(1, calls.get());
   }
 
   boolean entered = false;
