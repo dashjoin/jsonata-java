@@ -47,6 +47,9 @@ public class Timebox {
         this.timeout = timeout;
         this.maxDepth = maxDepth;
 
+        // lets evaluate() find the bounds, to restart them for each evaluation
+        expr.bind("__timebox", this);
+
         // register callbacks
         expr.setEvaluateEntryCallback( (_exp, _input, _env)-> {
             if (_env.isParallelCall) return;
@@ -58,6 +61,26 @@ public class Timebox {
             depth--;
             checkRunnaway();
         });
+    }
+
+    /**
+     * Starts an evaluation. The timeout counts from here, unless another evaluation
+     * using these bounds is still running.
+     *
+     * @return the depth to pass to {@link #end(int)}
+     */
+    int start() {
+        if (depth == 0)
+            time = System.currentTimeMillis();
+        return depth;
+    }
+
+    /**
+     * Ends an evaluation. The exit callback is not called for expressions that
+     * throw, so the depth is restored here.
+     */
+    void end(int startDepth) {
+        depth = startDepth;
     }
 
     void checkRunnaway() {

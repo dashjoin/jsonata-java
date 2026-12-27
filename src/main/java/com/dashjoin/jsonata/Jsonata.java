@@ -2808,6 +2808,10 @@ public class Jsonata {
         if (validateInput)
             Functions.validateInput(input);
 
+        // bounds set with setRuntimeBounds apply to each evaluation
+        Timebox timebox = (Timebox) exec_env.lookup("__timebox");
+        int startDepth = timebox != null ? timebox.start() : 0;
+
         Object it;
         try {
             it = /* await */ evaluate(ast, input, exec_env);
@@ -2821,6 +2825,9 @@ public class Jsonata {
             // insert error message into structure
             populateMessage(err); // possible side-effects on `err`
             throw err;
+        } finally {
+            if (timebox != null)
+                timebox.end(startDepth);
         }
     }
 
