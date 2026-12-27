@@ -142,6 +142,8 @@ public class WrongResultsTest {
         assertEquals(1.5, eval("$abs(a)", Map.of("a", new BigDecimal("-1.5"))));
         assertEquals(3L, ((Number)eval("$abs(-3)")).longValue());
         assertEquals(0x1.0p63, eval("$abs(-9223372036854775808)"));
+        assertEquals(Long.MAX_VALUE, eval("$abs(a)", Map.of("a", -Long.MAX_VALUE)));
+        assertEquals(9007199254740993L, eval("$abs(a)", Map.of("a", -9007199254740993L)));
         assertEquals(0x1.0p63, eval("$abs(a)", Map.of("a", Long.MIN_VALUE)));
     }
 
