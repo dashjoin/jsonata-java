@@ -1089,12 +1089,23 @@ public class DateTimeUtils implements Serializable {
                 if (separator) {
                     regex += part.integerFormat.groupingSeparators.get(0).character + "[0-9]+";
                 }
+                // With the 't' modifier, a UTC offset of zero is written as "Z"
+                final boolean utcMarker = part.component == 'Z' && part.presentation2 != null && part.presentation2 == 't';
+                if (utcMarker) {
+                    regex = "Z|" + regex;
+                }
                 res = new MatcherPart(regex) {
 
                     public int parse(String value) {
+                        if (utcMarker && value.equalsIgnoreCase("Z")) {
+                            return 0;
+                        }
                         if (part.component == 'z') {
                             value = value.substring(3);
                         }
+                        // The sign applies to the whole offset, including the minutes
+                        // (and hours that parse to zero, e.g. -00:30)
+                        final int sign = value.startsWith("-") ? -1 : 1;
                         int offsetHours = 0, offsetMinutes = 0;
                         if (separator) {
                             offsetHours = Integer.parseInt(value.substring(0, value.indexOf(part.integerFormat.groupingSeparators.get(0).character)));
@@ -1108,7 +1119,7 @@ public class DateTimeUtils implements Serializable {
                                 offsetMinutes = Integer.parseInt(value.substring(3));
                             }
                         }
-                        return offsetHours * 60 + offsetMinutes;
+                        return sign * (Math.abs(offsetHours) * 60 + offsetMinutes);
                     }
                 };
             } else if (part.component == 'f') {
