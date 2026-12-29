@@ -744,8 +744,8 @@ public class DateTimeUtils implements Serializable {
                     }
                 }
                 if (def.component == 'Z' || def.component == 'z') {
+                    // an offset has no ordinal form, so the 'o' modifier is ignored
                     def.integerFormat = analyseIntegerPicture(def.presentation1);
-                    def.integerFormat.ordinal = def.ordinal;
                 }
                 format.parts.add(def);
                 start = pos + 1;

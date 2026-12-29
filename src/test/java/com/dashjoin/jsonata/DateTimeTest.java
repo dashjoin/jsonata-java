@@ -98,4 +98,10 @@ public class DateTimeTest {
     Assertions.assertEquals(1540598400000L, toMillis("three hundredth day of 2018", pic));
     Assertions.assertEquals(1523404800000L, toMillis("one hundred and first day of 2018", pic));
   }
+
+  @Test
+  public void testFromMillisTimezoneIgnoresOrdinal() {
+    Assertions.assertEquals("+05:30", Jsonata.jsonata("$fromMillis(0, '[Z01:01o]', '+0530')").evaluate(null));
+    Assertions.assertEquals("GMT-05", Jsonata.jsonata("$fromMillis(0, '[z01o]', '-0500')").evaluate(null));
+  }
 }
