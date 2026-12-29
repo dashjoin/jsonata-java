@@ -85,6 +85,15 @@ public class DateTimeTest {
   }
 
   @Test
+  public void testToMillisRejectsTrailingLineBreak() {
+    for (String marker : new String[] {"[Z]", "[Z01:01t]", "[Z01]", "[Z0]"}) {
+      String pic = "[Y0001]-[M01]-[D01]T[H01]:[m01]:[s01]" + marker;
+      Assertions.assertEquals(1599618600000L, toMillis("2020-09-09T08:00:00+05:30", pic), marker);
+      Assertions.assertNull(toMillis("2020-09-09T08:00:00+05:30\\n", pic), marker);
+    }
+  }
+
+  @Test
   public void testToMillisThreeDigitOffset() {
     Assertions.assertEquals(BASE + 19800000L,
         toMillis("2020-09-09 00:00:00 -530", "[Y0001]-[M01]-[D01] [H01]:[m01]:[s01] [Z001]"));

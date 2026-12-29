@@ -947,7 +947,8 @@ public class DateTimeUtils implements Serializable {
         for (MatcherPart part : matchSpec.parts) {
             fullRegex += "(" + part.regex + ")";
         }
-        fullRegex += "$";
+        // not "$", which also matches before a trailing line break
+        fullRegex += "\\z";
         Pattern pattern = Pattern.compile(fullRegex, Pattern.CASE_INSENSITIVE);
         Matcher matcher = pattern.matcher(timestamp);
         if (matcher.find()) {
