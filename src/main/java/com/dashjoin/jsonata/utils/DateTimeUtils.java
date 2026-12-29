@@ -1090,7 +1090,7 @@ public class DateTimeUtils implements Serializable {
                     regex += part.integerFormat.groupingSeparators.get(0).character + "[0-9]+";
                 }
                 // With the 't' modifier, a UTC offset of zero is written as "Z"
-                final boolean utcMarker = part.component == 'Z' && part.presentation2 != null && part.presentation2 == 't';
+                final boolean utcMarker = part.presentation2 != null && part.presentation2 == 't';
                 if (utcMarker) {
                     regex = "Z|" + regex;
                 }

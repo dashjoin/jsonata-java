@@ -54,4 +54,15 @@ public class DateTimeTest {
     Jsonata expr = Jsonata.jsonata("$toMillis($fromMillis(1531310400000, '" + pic + "'), '" + pic + "')");
     Assertions.assertEquals(1531310400000L, expr.evaluate(null));
   }
+
+  @Test
+  public void testToMillisReadsUtcMarkerForGmtComponent() {
+    String pic = "[Y0001]-[M01]-[D01]T[H01]:[m01]:[s01][z01:01t]";
+    Jsonata expr = Jsonata.jsonata("$toMillis($fromMillis(1531310400000, '" + pic + "'), '" + pic + "')");
+    Assertions.assertEquals(1531310400000L, expr.evaluate(null));
+    Assertions.assertEquals(1531310400000L + 12600000L, toMillis("2018-07-11T12:00:00GMT-03:30", pic));
+    Assertions.assertNull(toMillis("2018-07-11T12:00:00GMTZ", pic));
+    // without the 't' modifier, Z is not accepted
+    Assertions.assertNull(toMillis("2018-07-11T12:00:00Z", pic.replace("t]", "]")));
+  }
 }
