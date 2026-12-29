@@ -94,6 +94,50 @@ public class DateTimeTest {
   }
 
   @Test
+  public void testFromMillisFractionalSeconds() {
+    Object[][] cases = {
+        {29, "[f1]", "029"}, {29, "[f]", "029"}, {29, "[f01]", "02"}, {29, "[f001]", "029"},
+        {500, "[f1]", "5"}, {0, "[f1]", "0"}, {500, "[f01]", "50"}, {999, "[f01]", "99"},
+        {50, "[f1,1-1]", "0"}, {33, "[f1,4]", "0330"}, {5, "[f1,1-3]", "005"}, {500, "[f01,*-3]", "50"},
+        {33, "[f0#]", "03"}, {500, "[f0#]", "5"}, {33, "[f000001]", "033000"}, {-1, "[s].[f01]", "59.99"},
+        {33, "[f0'00]", "0'33"}, {33, "[f0'0]", "0'3"}, {500, "[f0'#:#]", "5"},
+        {33, "[f\u0660\u0661]", "\u0660\u0663"}};
+    for (Object[] c : cases) {
+      Assertions.assertEquals(c[2],
+          Jsonata.jsonata("$fromMillis(" + c[0] + ", \"" + c[1] + "\")").evaluate(null), c[0] + " " + c[1]);
+    }
+  }
+
+  @Test
+  public void testToMillisFractionalSeconds() {
+    String[][] cases = {{"5", "500"}, {"05", "50"}, {"029", "29"}, {"123456", "123"}};
+    for (String[] c : cases) {
+      for (String marker : new String[] {"[f1]", "[f01]", "[f001]"}) {
+        Assertions.assertEquals(BASE + Long.parseLong(c[1]),
+            toMillis("2020-09-09 00:00:00." + c[0], "[Y0001]-[M01]-[D01] [H01]:[m01]:[s01]." + marker), c[0] + " " + marker);
+      }
+    }
+  }
+
+  @Test
+  public void testToMillisDayOfYearWithTime() {
+    Assertions.assertEquals(1709210096000L,
+        toMillis("2024-060T12:34:56", "[Y0001]-[d001]T[H01]:[m01]:[s01]"));
+    JException e = Assertions.assertThrows(JException.class,
+        () -> toMillis("2024-060T34:56", "[Y0001]-[d001]T[m01]:[s01]"));
+    Assertions.assertEquals("D3136", e.getError());
+  }
+
+  @Test
+  public void testToMillisNamesInAnyCase() {
+    Assertions.assertEquals(1209254400000L, toMillis("27 APRIL 2008", "[D1] [MN] [Y0001]"));
+    Assertions.assertEquals(1209254400000L, toMillis("27 april 2008", "[D1] [Mn] [Y0001]"));
+    Assertions.assertEquals(1328140800000L, toMillis("2 FEB 2012", "[D1] [MN,3-3] [Y0001]"));
+    Assertions.assertEquals(1522627200000L, toMillis("MONDAY 2 APRIL 2018", "[FN] [D1] [MN] [Y0001]"));
+    Assertions.assertEquals(1522677600000L, toMillis("2 April 2018 2 Pm", "[D1] [MNn] [Y0001] [h] [P]"));
+  }
+
+  @Test
   public void testToMillisThreeDigitOffset() {
     Assertions.assertEquals(BASE + 19800000L,
         toMillis("2020-09-09 00:00:00 -530", "[Y0001]-[M01]-[D01] [H01]:[m01]:[s01] [Z001]"));
