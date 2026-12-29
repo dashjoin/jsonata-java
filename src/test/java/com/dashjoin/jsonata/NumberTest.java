@@ -69,4 +69,17 @@ public class NumberTest {
     var res = expr1.evaluate(null);
     assertEquals(1, res);
   }
+
+  /**
+   * numbers outside the long range are not cut off to Long.MAX_VALUE / Long.MIN_VALUE
+   */
+  @Test
+  public void testFormatBaseOutsideLongRange() {
+    assertEquals("10000000000000000", jsonata("$formatBase(18446744073709551616, 16)").evaluate(null));
+    assertEquals("-10000000000000000", jsonata("$formatBase(-18446744073709551616, 16)").evaluate(null));
+    assertEquals("1000101011000111001000110000010010001001111010000000000000000000",
+        jsonata("$formatBase(1e19, 2)").evaluate(null));
+    assertEquals("100000000000000000000", jsonata("$formatBase(1e20)").evaluate(null));
+    assertEquals("-8000000000000000", jsonata("$formatBase(-9223372036854775808, 16)").evaluate(null));
+  }
 }

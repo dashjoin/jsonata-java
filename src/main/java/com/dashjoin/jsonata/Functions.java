@@ -1362,7 +1362,8 @@ public class Functions {
 
         }
 
-        var result = Long.toString(value.longValue(), radix);
+        // longValue() would cut off numbers outside the long range
+        var result = new BigDecimal(value.doubleValue()).toBigInteger().toString(radix);
 
         return result;
     }
