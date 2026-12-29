@@ -145,6 +145,7 @@ public class DateTimeUtils implements Serializable {
             wordValues.put(lword, (i + 2) * 10);
             wordValues.put(lword.substring(0, lword.length() - 1) + "ieth", wordValues.get(lword));
         }
+        wordValues.put("hundredth", 100);
         wordValues.put("hundreth", 100);
         for (int i = 0; i < magnitudes.length; i++) {
             String lword = magnitudes[i].toLowerCase(Locale.ROOT);

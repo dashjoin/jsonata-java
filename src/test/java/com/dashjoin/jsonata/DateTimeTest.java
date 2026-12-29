@@ -89,4 +89,13 @@ public class DateTimeTest {
     Assertions.assertEquals(BASE + 19800000L,
         toMillis("2020-09-09 00:00:00 -530", "[Y0001]-[M01]-[D01] [H01]:[m01]:[s01] [Z001]"));
   }
+
+  @Test
+  public void testToMillisRoundHundredsInWords() {
+    String pic = "[dwo] day of [Y]";
+    Assertions.assertEquals(1523318400000L, toMillis("one hundredth day of 2018", pic));
+    Assertions.assertEquals(1531958400000L, toMillis("two hundredth day of 2018", pic));
+    Assertions.assertEquals(1540598400000L, toMillis("three hundredth day of 2018", pic));
+    Assertions.assertEquals(1523404800000L, toMillis("one hundred and first day of 2018", pic));
+  }
 }
