@@ -65,4 +65,28 @@ public class DateTimeTest {
     // without the 't' modifier, Z is not accepted
     Assertions.assertNull(toMillis("2018-07-11T12:00:00Z", pic.replace("t]", "]")));
   }
+
+  @Test
+  public void testShortTimezonePictures() {
+    String[][] cases = {
+        {"[Z01]", "+0500", "+05"}, {"[Z01]", "-0330", "-03:30"}, {"[Z01]", "-0030", "-00:30"},
+        {"[Z0]", "-0030", "-0:30"}, {"[Z0]", "-0500", "-5"}, {"[z01]", "-0330", "GMT-03:30"},
+        {"[Z001]", "+0530", "+530"}, {"[Z001]", "-0330", "-330"}, {"[Z0001]", "-0030", "-0030"},
+        {"[Z01:01]", "-0030", "-00:30"}, {"[Z01t]", "0000", "Z"}};
+    for (String[] c : cases) {
+      String label = c[0] + " " + c[1];
+      Assertions.assertEquals(c[2],
+          Jsonata.jsonata("$fromMillis(0, '" + c[0] + "', '" + c[1] + "')").evaluate(null), label);
+      // and $toMillis reads it back
+      String pic = "[Y0001]-[M01]-[D01]T[H01]:[m01]:[s01]" + c[0];
+      Assertions.assertEquals(1531310400000L, Jsonata.jsonata(
+          "$toMillis($fromMillis(1531310400000, '" + pic + "', '" + c[1] + "'), '" + pic + "')").evaluate(null), label);
+    }
+  }
+
+  @Test
+  public void testToMillisThreeDigitOffset() {
+    Assertions.assertEquals(BASE + 19800000L,
+        toMillis("2020-09-09 00:00:00 -530", "[Y0001]-[M01]-[D01] [H01]:[m01]:[s01] [Z001]"));
+  }
 }

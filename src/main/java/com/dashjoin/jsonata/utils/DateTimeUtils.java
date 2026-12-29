@@ -837,24 +837,24 @@ public class DateTimeUtils implements Serializable {
             componentValue = formatInteger(Integer.parseInt(componentValue), markerSpec.integerFormat);
         } else if (markerSpec.component == 'Z' || markerSpec.component == 'z') {
             int offset = offsetHours * 100 + offsetMinutes;
+            // Format the magnitude and add the sign once, so that it is not repeated
+            // on the minutes or lost when the hours are zero
             if (markerSpec.integerFormat.regular) {
-                componentValue = formatInteger(offset, markerSpec.integerFormat);
+                componentValue = formatInteger(Math.abs(offset), markerSpec.integerFormat);
             } else {
                 int numDigits = markerSpec.integerFormat.mandatoryDigits;
                 if (numDigits == 1 || numDigits == 2) {
-                    componentValue = formatInteger(offsetHours, markerSpec.integerFormat);
+                    componentValue = formatInteger(Math.abs(offsetHours), markerSpec.integerFormat);
                     if (offsetMinutes != 0) {
-                        componentValue += ":" + formatInteger(offsetMinutes, "00");
+                        componentValue += ":" + formatInteger(Math.abs(offsetMinutes), "00");
                     }
                 } else if (numDigits == 3 || numDigits == 4) {
-                    componentValue = formatInteger(offset, markerSpec.integerFormat);
+                    componentValue = formatInteger(Math.abs(offset), markerSpec.integerFormat);
                 } else {
                     throw new JException("D3134", -1);
                 }
             }
-            if (offset >= 0) {
-                componentValue = "+" + componentValue;
-            }
+            componentValue = (offset < 0 ? "-" : "+") + componentValue;
             if (markerSpec.component == 'z') {
                 componentValue = "GMT" + componentValue;
             }
@@ -1088,6 +1088,9 @@ public class DateTimeUtils implements Serializable {
                 regex += "[-+][0-9]+";
                 if (separator) {
                     regex += part.integerFormat.groupingSeparators.get(0).character + "[0-9]+";
+                } else if (part.integerFormat.mandatoryDigits <= 2) {
+                    // [Z0] and [Z01] write any minutes as two digits after a colon
+                    regex += "(?::[0-9]{2})?";
                 }
                 // With the 't' modifier, a UTC offset of zero is written as "Z"
                 final boolean utcMarker = part.presentation2 != null && part.presentation2 == 't';
@@ -1106,20 +1109,25 @@ public class DateTimeUtils implements Serializable {
                         // The sign applies to the whole offset, including the minutes
                         // (and hours that parse to zero, e.g. -00:30)
                         final int sign = value.startsWith("-") ? -1 : 1;
+                        value = value.substring(1);
                         int offsetHours = 0, offsetMinutes = 0;
                         if (separator) {
                             offsetHours = Integer.parseInt(value.substring(0, value.indexOf(part.integerFormat.groupingSeparators.get(0).character)));
                             offsetMinutes = Integer.parseInt(value.substring(value.indexOf(part.integerFormat.groupingSeparators.get(0).character) + 1));
+                        } else if (value.indexOf(':') != -1) {
+                            offsetHours = Integer.parseInt(value.substring(0, value.indexOf(':')));
+                            offsetMinutes = Integer.parseInt(value.substring(value.indexOf(':') + 1));
                         } else {
-                            int numdigits = value.length() - 1;
+                            int numdigits = value.length();
                             if (numdigits <= 2) {
                                 offsetHours = Integer.parseInt(value);
                             } else {
-                                offsetHours = Integer.parseInt(value.substring(0, 3));
-                                offsetMinutes = Integer.parseInt(value.substring(3));
+                                // the last two digits are the minutes: 0530 or 530
+                                offsetHours = Integer.parseInt(value.substring(0, numdigits - 2));
+                                offsetMinutes = Integer.parseInt(value.substring(numdigits - 2));
                             }
                         }
-                        return sign * (Math.abs(offsetHours) * 60 + offsetMinutes);
+                        return sign * (offsetHours * 60 + offsetMinutes);
                     }
                 };
             } else if (part.component == 'f') {
