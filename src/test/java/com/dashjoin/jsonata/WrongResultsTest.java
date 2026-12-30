@@ -32,6 +32,13 @@ public class WrongResultsTest {
     }
 
     @Test
+    public void prettifyEmptyObjects() {
+        assertEquals("{}", eval("$string({}, true)"));
+        assertEquals("{}", eval("$string({}, false)"));
+        assertEquals("{\n  \"empty\": {}\n}", eval("$string({'empty': {}}, true)"));
+    }
+
+    @Test
     public void parseInteger() {
         assertNumber(12, "$parseInteger('12th','1;o')");
         assertNumber(1, "$parseInteger('1st','1;o')");
