@@ -315,4 +315,15 @@ public class DateTimeTest {
         JException e = Assertions.assertThrows(JException.class, () -> toMillis("2018-06 pm", "[Y]-[M] [P]"));
         Assertions.assertEquals("D3136", e.getError());
     }
+
+    @Test
+    public void largeWidths() {
+        for (String width : new String[] {"101", "+600", "00600", "99999999999", "\u0666\u0660\u0660", "\u0661-\u0666\u0660\u0660"}) {
+            JException e = Assertions.assertThrows(JException.class,
+                () -> Jsonata.jsonata("$fromMillis(0, '[D," + width + "]')").evaluate(null), width);
+            Assertions.assertEquals("D3142", e.getError());
+        }
+        Assertions.assertEquals("01", Jsonata.jsonata("$fromMillis(0, '[D,0002]')").evaluate(null));
+        Assertions.assertEquals("01", Jsonata.jsonata("$fromMillis(0, '[D,\u0662]')").evaluate(null));
+    }
 }

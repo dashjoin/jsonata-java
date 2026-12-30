@@ -806,11 +806,19 @@ public class DateTimeUtils implements Serializable {
             return null;
         }
         // a large width would produce a long string from a small expression
-        String digits = wm.replaceFirst("^0+", "");
-        if (digits.matches("[0-9]+") && (digits.length() > 3 || Integer.parseInt(digits) > MAX_WIDTH)) {
+        int width;
+        try {
+            width = Integer.parseInt(wm);
+        } catch (NumberFormatException e) {
+            if (wm.matches("\\+?\\p{Nd}+")) {
+                throw new JException("D3142", -1, wm);
+            }
+            throw e;
+        }
+        if (width > MAX_WIDTH) {
             throw new JException("D3142", -1, wm);
         }
-        return Integer.parseInt(wm);
+        return width;
     }
 
     private static String[] days = {
