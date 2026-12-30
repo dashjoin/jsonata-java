@@ -1,6 +1,7 @@
 package com.dashjoin.jsonata;
 
 import java.time.Duration;
+import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -252,7 +253,9 @@ public class DateTimeTest {
             {"1x", "[Y" + "0.".repeat(100000) + "]"}};
         Assertions.assertTimeout(Duration.ofSeconds(5), () -> {
             for (String[] c : cases) {
-                Assertions.assertEquals(null, Jsonata.jsonata("$toMillis('" + c[0] + "', '" + c[1] + "')").evaluate(null));
+                // The text is in the input, since a long string in the expression takes a long time to parse
+                Assertions.assertEquals(null, Jsonata.jsonata("$toMillis(timestamp, picture)")
+                    .evaluate(Map.of("timestamp", c[0], "picture", c[1])));
             }
             Assertions.assertEquals(200000, Jsonata.jsonata("$length($pad('', 200000, '0.'))").evaluate(null));
         });
