@@ -1056,6 +1056,9 @@ public class DateTimeUtils implements Serializable {
         return componentValue;
     }
 
+    // The last date in JavaScript, in milliseconds since the epoch. The first is its negative.
+    private static final long MAX_MILLIS = 8_640_000_000_000_000L;
+
     public static Long parseDateTime(String timestamp, String picture) {
         PictureFormat formatSpec = analyseDateTimePicture(picture);
         PictureMatcher matchSpec = generateMatcher(formatSpec);
@@ -1074,7 +1077,10 @@ public class DateTimeUtils implements Serializable {
                 try {
                     components.put(mpart.component, mpart.parse(values.get(i)));
                 } catch (UnsupportedOperationException e) {
-                    //do nothing
+                    // a literal, or an unknown name: the component is then present without a value
+                    if (mpart.literal == null) {
+                        components.put(mpart.component, null);
+                    }
                 }
             }
 
@@ -1162,6 +1168,9 @@ public class DateTimeUtils implements Serializable {
             LocalDateTime cal = LocalDateTime.of(components.get('Y'), components.get('M') + 1, components.get('D'), components.get('H'), components.get('m'), components.get('s'),
                 components.get('f') * 1000000);
             long millis = cal.toInstant(ZoneOffset.UTC).toEpochMilli();
+            if (Math.abs(millis) > MAX_MILLIS) {
+                return null;
+            }
             if (components.get('Z') != null) {
                 millis -= components.get('Z') * 60 * 1000;
             } else if (components.get('z') != null) {

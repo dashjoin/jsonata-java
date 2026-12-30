@@ -263,4 +263,30 @@ public class DateTimeTest {
         Assertions.assertEquals(1514764800000L, Jsonata.jsonata("$toMillis('\u00e92018', '\u00c9[Y0001]')").evaluate(null));
         Assertions.assertEquals(null, Jsonata.jsonata("$toMillis('\u017f2018', 's[Y0001]')").evaluate(null));
     }
+
+    @Test
+    public void toMillisYearDigits() {
+        Assertions.assertEquals(1514764800000L, Jsonata.jsonata("$toMillis('2018')").evaluate(null));
+        Assertions.assertEquals(-60589296000000L, Jsonata.jsonata("$toMillis('0050')").evaluate(null));
+        for (String timestamp : new String[] {"1", "123", "12345", "999999999", "99999999999999999999"}) {
+            JException e = Assertions.assertThrows(JException.class,
+                () -> Jsonata.jsonata("$toMillis('" + timestamp + "')").evaluate(null), timestamp);
+            Assertions.assertEquals("D3110", e.getError());
+        }
+    }
+
+    @Test
+    public void toMillisLastDate() {
+        Assertions.assertEquals(6249223180800000L, toMillis("two hundred thousand", "[Yw]"));
+        Assertions.assertNull(toMillis("three hundred thousand", "[Yw]"));
+        Assertions.assertNull(toMillis("one million", "[Yw]"));
+    }
+
+    @Test
+    public void toMillisOnlyAnUnknownName() {
+        long before = System.currentTimeMillis();
+        long millis = (Long) toMillis("Am", "[MNn,3-3]");
+        Assertions.assertTrue(millis >= before && millis <= System.currentTimeMillis());
+        Assertions.assertNull(toMillis("abc", "abc"));
+    }
 }

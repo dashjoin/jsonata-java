@@ -32,7 +32,6 @@ import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -53,7 +52,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.Set;
-import java.util.TimeZone;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.function.Function;
@@ -2378,11 +2376,6 @@ public class Functions {
           // a missing month or day defaults to 01
           if (timestamp.matches(ISO_8601_REGEX))
             timestamp = timestamp.replaceFirst("^(\\d{4})(?=T|$)", "$1-01").replaceFirst("^(\\d{4}-\\d{2})(?=T|$)", "$1-01");
-          if (/*StringUtils.*/isNumeric(timestamp)) {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy");
-            sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
-            return sdf.parse(timestamp).getTime();
-          }
           try {
             int len = timestamp.length();
             if (len > 5)
