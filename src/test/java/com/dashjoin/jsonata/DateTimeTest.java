@@ -343,4 +343,16 @@ public class DateTimeTest {
         Assertions.assertEquals(1512615600000L, toMillis("2018-01-01 +597:00", "[Y]-[M]-[D] [Z]"));
         Assertions.assertEquals(1518033600000L, toMillis("2018-01-01 GMT-908:00", "[Y]-[M]-[D] [z]"));
     }
+
+    @Test
+    public void fromMillisOutOfRange() {
+        for (String args : new String[] {"8640000000000001", "-8640000000000001, '[Y]'", "1e20", "1e20, '[Y]', '+0100'",
+            "-1e20, '[Y]', '-0100'", "8640000000000000, '[Y]', '+0100'"}) {
+            Assertions.assertNull(Jsonata.jsonata("$fromMillis(" + args + ")").evaluate(null), args);
+        }
+        Assertions.assertEquals("275760", Jsonata.jsonata("$fromMillis(8640000000000000, '[Y]')").evaluate(null));
+        Assertions.assertEquals("-271821", Jsonata.jsonata("$fromMillis(-8640000000000000, '[Y]')").evaluate(null));
+        // an invalid picture is still an error
+        Assertions.assertThrows(JException.class, () -> Jsonata.jsonata("$fromMillis(1e20, '[q]')").evaluate(null));
+    }
 }

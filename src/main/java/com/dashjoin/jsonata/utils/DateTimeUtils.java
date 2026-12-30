@@ -857,6 +857,10 @@ public class DateTimeUtils implements Serializable {
         }
 
         long offsetMillis = (60L * offsetHours + offsetMinutes) * 60 * 1000;
+        // millis is checked first, so that adding the offset can't overflow
+        if (!isValidMillis(millis) || !isValidMillis(millis + offsetMillis)) {
+            return null;
+        }
         LocalDateTime dateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis + offsetMillis), ZoneOffset.UTC);
         String result = "";
         for (SpecPart part : formatSpec.parts) {
@@ -1073,6 +1077,10 @@ public class DateTimeUtils implements Serializable {
 
     // The last date in JavaScript, in milliseconds since the epoch. The first is its negative.
     private static final long MAX_MILLIS = 8_640_000_000_000_000L;
+
+    private static boolean isValidMillis(long millis) {
+        return millis >= -MAX_MILLIS && millis <= MAX_MILLIS;
+    }
 
     public static Long parseDateTime(String timestamp, String picture) {
         PictureFormat formatSpec = analyseDateTimePicture(picture);
