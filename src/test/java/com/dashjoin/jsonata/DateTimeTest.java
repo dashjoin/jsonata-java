@@ -392,4 +392,17 @@ public class DateTimeTest {
         Assertions.assertEquals("1970-01-01T00:00:00.001Z",
             Jsonata.jsonata("$fromMillis(x)").evaluate(Map.of("x", BigInteger.ONE)));
     }
+
+    @Test
+    public void veryLargeOffsets() {
+        Assertions.assertEquals(-127334257200000L, toMillis("2018-01-01 +35791395:00", "[Y]-[M]-[D] [Z]"));
+        Assertions.assertEquals(130363786800000L, toMillis("2018-01-01 -35791395:00", "[Y]-[M]-[D] [Z]"));
+        Assertions.assertEquals(-8638485235200000L, toMillis("2018-01-01 GMT+2400000000:00", "[Y]-[M]-[D] [z]"));
+        Assertions.assertEquals(-3599998485235200000L, toMillis("2018-01-01 +1000000000000:00", "[Y]-[M]-[D] [Z]"));
+        // the result doesn't fit in a long
+        for (String zone : new String[] {"+10000000000000:00", "-10000000000000:00", "+00:999999999999999",
+            "+99999999999999999999:00", "-" + "9".repeat(400) + ":00"}) {
+            Assertions.assertNull(toMillis("2018-01-01 " + zone, "[Y]-[M]-[D] [Z01:01]"), zone);
+        }
+    }
 }

@@ -2483,9 +2483,9 @@ public class Functions {
           if (semicolon != -1)
             picture = picture.substring(0, semicolon); // without the modifier, such as ";o" or ";o(-er)"
           if (picture.equals("a"))
-            return Utils.convertNumber(DateTimeUtils.lettersToDecimal(value, 'a'));
+            return Utils.convertNumber(DateTimeUtils.lettersToDouble(value, 'a'));
           if (picture.equals("A"))
-            return Utils.convertNumber(DateTimeUtils.lettersToDecimal(value, 'A'));
+            return Utils.convertNumber(DateTimeUtils.lettersToDouble(value, 'A'));
           if (picture.equals("i"))
             return DateTimeUtils.romanToDecimal(value.toUpperCase(Locale.ROOT));
           if (picture.equals("I"))

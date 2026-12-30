@@ -208,6 +208,32 @@ public class DateTimeUtils implements Serializable {
     }
 
     /**
+     * long version of above, for numbers that fit in a long
+     */
+    public static long wordsToLong(String text) {
+      String[] parts = text.split(",\\s|\\sand\\s|[\\s\\-]");
+      Long[] values = new Long[parts.length];
+      for (int i = 0; i < parts.length; i++) {
+          values[i] = wordValuesLong.get(parts[i]);
+      }
+      Stack<Long> segs = new Stack<>();
+      segs.push((long)0);
+      for (Long value : values) {
+          if (value < 100) {
+              Long top = segs.pop();
+              if (top >= 1000) {
+                  segs.push(top);
+                  top = (long)0;
+              }
+              segs.push(top + value);
+          } else {
+              segs.push(segs.pop() * value);
+          }
+      }
+      return segs.stream().mapToLong(i -> i.longValue()).sum();
+  }
+
+    /**
      * double version of above, for numbers of any size
      */
     public static double wordsToDouble(String text) {
@@ -1080,6 +1106,8 @@ public class DateTimeUtils implements Serializable {
     private static final long MAX_MILLIS = 8_640_000_000_000_000L;
     // The year of that date
     private static final int MAX_YEAR = 275_760;
+    // The largest time zone, in minutes, that can be applied to a date without overflowing a long
+    private static final long MAX_OFFSET = 150_000_000_000_000L;
 
     private static boolean isValidMillis(long millis) {
         return millis >= -MAX_MILLIS && millis <= MAX_MILLIS;
@@ -1098,10 +1126,16 @@ public class DateTimeUtils implements Serializable {
             int tmB = 47;
 
             Map<Character, Integer> components = new HashMap<>();
+            Map<Character, Long> offsets = new HashMap<>(); // the time zones, in minutes
             for (int i = 0; i < values.size(); i++) {
                 MatcherPart mpart = matchSpec.parts.get(i);
                 try {
-                    components.put(mpart.component, mpart.parse(values.get(i)));
+                    long value = mpart.parse(values.get(i));
+                    if (mpart.prefix != null) {
+                        offsets.put(mpart.component, value);
+                    } else {
+                        components.put(mpart.component, (int) value);
+                    }
                 } catch (UnsupportedOperationException e) {
                     // a literal, or an unknown name: the component is then present without a value
                     if (mpart.literal == null) {
@@ -1110,7 +1144,7 @@ public class DateTimeUtils implements Serializable {
                 }
             }
 
-            if (components.size() == 0) {
+            if (components.isEmpty() && offsets.isEmpty()) {
                 // nothing specified
                 return null;
             }
@@ -1202,12 +1236,14 @@ public class DateTimeUtils implements Serializable {
             if (Math.abs(millis) > MAX_MILLIS) {
                 return null;
             }
-            if (components.get('Z') != null) {
-                millis -= components.get('Z') * 60L * 1000;
-            } else if (components.get('z') != null) {
-                millis -= components.get('z') * 60L * 1000;
+            Long offset = offsets.get('Z') != null ? offsets.get('Z') : offsets.get('z');
+            if (offset == null) {
+                return millis;
             }
-            return millis;
+            if (Math.abs(offset) > MAX_OFFSET) {
+                return null;
+            }
+            return millis - offset * 60 * 1000;
         }
         return null;
     }
@@ -1223,7 +1259,7 @@ public class DateTimeUtils implements Serializable {
             if (part.type.equals("literal")) {
                 res = new MatcherPart(null) {
 
-                    public int parse(String value) {
+                    public long parse(String value) {
                         throw new UnsupportedOperationException();
                     }
                 };
@@ -1234,7 +1270,7 @@ public class DateTimeUtils implements Serializable {
                 final boolean utcMarker = part.presentation2 != null && part.presentation2 == 't';
                 res = new MatcherPart(DIGITS) {
 
-                    public int parse(String value) {
+                    public long parse(String value) {
                         if (utcMarker && value.equalsIgnoreCase("Z")) {
                             return 0;
                         }
@@ -1245,26 +1281,26 @@ public class DateTimeUtils implements Serializable {
                         // (and hours that parse to zero, e.g. -00:30)
                         final int sign = value.startsWith("-") ? -1 : 1;
                         value = value.substring(1);
-                        int offsetHours = 0, offsetMinutes = 0;
+                        long offsetHours = 0, offsetMinutes = 0;
                         if (hasSeparator) {
                             int hoursEnd = 0;
                             while (value.charAt(hoursEnd) >= '0' && value.charAt(hoursEnd) <= '9') {
                                 hoursEnd++;
                             }
                             int separatorLength = part.integerFormat.groupingSeparators.get(0).character.length();
-                            offsetHours = Integer.parseInt(value.substring(0, hoursEnd));
-                            offsetMinutes = Integer.parseInt(value.substring(hoursEnd + separatorLength));
+                            offsetHours = parseOffsetNumber(value.substring(0, hoursEnd));
+                            offsetMinutes = parseOffsetNumber(value.substring(hoursEnd + separatorLength));
                         } else if (value.indexOf(':') != -1) {
-                            offsetHours = Integer.parseInt(value.substring(0, value.indexOf(':')));
-                            offsetMinutes = Integer.parseInt(value.substring(value.indexOf(':') + 1));
+                            offsetHours = parseOffsetNumber(value.substring(0, value.indexOf(':')));
+                            offsetMinutes = parseOffsetNumber(value.substring(value.indexOf(':') + 1));
                         } else {
                             int numdigits = value.length();
                             if (numdigits <= 2) {
-                                offsetHours = Integer.parseInt(value);
+                                offsetHours = parseOffsetNumber(value);
                             } else {
                                 // the last two digits are the minutes: 0530 or 530
-                                offsetHours = Integer.parseInt(value.substring(0, numdigits - 2));
-                                offsetMinutes = Integer.parseInt(value.substring(numdigits - 2));
+                                offsetHours = parseOffsetNumber(value.substring(0, numdigits - 2));
+                                offsetMinutes = parseOffsetNumber(value.substring(numdigits - 2));
                             }
                         }
                         return sign * (offsetHours * 60 + offsetMinutes);
@@ -1291,7 +1327,7 @@ public class DateTimeUtils implements Serializable {
                 }
             } else if (part.component == 'f') {
                 res = new MatcherPart(DIGITS) {
-                    public int parse(String value) {
+                    public long parse(String value) {
                         // A decimal fraction: 5 is 500 ms. Digits after the third are ignored.
                         return Integer.parseInt((value + "00").substring(0, 3));
                     }
@@ -1332,7 +1368,7 @@ public class DateTimeUtils implements Serializable {
                 }
                 res = new MatcherPart(LETTERS) {
 
-                    public int parse(String value) {
+                    public long parse(String value) {
                         Integer res = lookup.get(value.toLowerCase(Locale.ROOT));
                         if (res == null)
                             throw new UnsupportedOperationException("unknown name"); // ignored, i.e. undefined like in JS
@@ -1375,6 +1411,14 @@ public class DateTimeUtils implements Serializable {
         return name.length() > maxWidth ? name.substring(0, maxWidth) : name;
     }
 
+    /**
+     * The hours or minutes of a time zone. Numbers too large to be used are limited to one that is above
+     * MAX_OFFSET, but doesn't overflow when the hours are converted to minutes.
+     */
+    private static long parseOffsetNumber(String digits) {
+        return (long) Math.min(Double.parseDouble(digits), 1e15);
+    }
+
     private static MatcherPart generateMatcher(char component, Format formatSpec) {
         MatcherPart matcher;
         final boolean isUpper = formatSpec.case_type == tcase.UPPER;
@@ -1382,8 +1426,8 @@ public class DateTimeUtils implements Serializable {
             case LETTERS: {
                 matcher = new MatcherPart(LETTERS) {
 
-                    public int parse(String value) {
-                        return (int) lettersToDecimal(value, isUpper ? 'A' : 'a');
+                    public long parse(String value) {
+                        return (int) lettersToDouble(value, isUpper ? 'A' : 'a');
                     }
                 };
                 break;
@@ -1391,7 +1435,7 @@ public class DateTimeUtils implements Serializable {
             case ROMAN: {
                 matcher = new MatcherPart(ROMAN_DIGITS) {
 
-                    public int parse(String value) {
+                    public long parse(String value) {
                         return romanToDecimal(isUpper ? value : value.toUpperCase(Locale.ROOT));
                     }
                 };
@@ -1400,7 +1444,7 @@ public class DateTimeUtils implements Serializable {
             case WORDS: {
                 matcher = new MatcherPart(null) {
 
-                    public int parse(String value) {
+                    public long parse(String value) {
                         return wordsToNumber(value.toLowerCase(Locale.ROOT));
                     }
                 };
@@ -1410,7 +1454,7 @@ public class DateTimeUtils implements Serializable {
             case DECIMAL: {
                 matcher = new MatcherPart(DIGITS) {
 
-                    public int parse(String value) {
+                    public long parse(String value) {
                         // a number too large for an int gives Integer.MAX_VALUE
                         return (int) Double.parseDouble(toAsciiDigits(value, formatSpec));
                     }
@@ -1435,7 +1479,19 @@ public class DateTimeUtils implements Serializable {
         return matcher;
     }
 
-    public static double lettersToDecimal(String letters, char aChar) {
+    public static int lettersToDecimal(String letters, char aChar) {
+        int decimal = 0;
+        char[] chars = letters.toCharArray();
+        for (int i = 0; i < chars.length; i++) {
+            decimal += (chars[chars.length - i - 1] - aChar + 1) * Math.pow(26, i);
+        }
+        return decimal;
+    }
+
+    /**
+     * double version of above, for numbers of any size
+     */
+    public static double lettersToDouble(String letters, char aChar) {
         double decimal = 0;
         char[] chars = letters.toCharArray();
         for (int i = 0; i < chars.length; i++) {
@@ -1472,7 +1528,7 @@ public class DateTimeUtils implements Serializable {
         boolean minutes = false;   // the run can be followed by a colon and two digits
         boolean utcMarker = false; // "Z" also matches
 
-        public abstract int parse(String value);
+        public abstract long parse(String value);
 
         MatcherPart(String chars) {
             this.chars = chars;

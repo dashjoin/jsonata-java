@@ -7,6 +7,7 @@ import static java.util.Map.of;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.dashjoin.jsonata.utils.DateTimeUtils;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
@@ -143,5 +144,16 @@ public class ParseIntegerTest {
         }
         assertEquals(big, value);
         assertEquals(letters.toLowerCase(), jsonata("$formatInteger(x, 'a')").evaluate(of("x", big)));
+    }
+
+    @Test
+    public void publicConversions() {
+        // these are part of the public API, with their original types
+        long words = DateTimeUtils.wordsToLong("nine trillion, seven hundred and one");
+        assertEquals(9000000000701L, words);
+        int letters = DateTimeUtils.lettersToDecimal("zz", 'a');
+        assertEquals(702, letters);
+        assertEquals(1e12, DateTimeUtils.wordsToDouble("one trillion"));
+        assertEquals(702d, DateTimeUtils.lettersToDouble("ZZ", 'A'));
     }
 }
