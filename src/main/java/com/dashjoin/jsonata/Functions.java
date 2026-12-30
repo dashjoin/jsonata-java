@@ -647,6 +647,9 @@ public class Functions {
             padStr = " ";
         }
         int padLen = padStr.codePointCount(0, padStr.length());
+        if (Character.isSurrogatePair(padStr.charAt(padStr.length() - 1), padStr.charAt(0))) {
+            padLen--; // the end of each copy and the start of the next form one character
+        }
         int copies = (size - 1) / padLen + 1;
         return substr(padStr.repeat(copies), 0, size);
     }

@@ -339,4 +339,13 @@ public class StringTest {
         Assertions.assertEquals("x  ", jsonata("$pad('x', 3, '')").evaluate(null));
         Assertions.assertEquals("x\ud83d\ude02b\ud83d\ude02", jsonata("$pad('x', 4, '\ud83d\ude02b')").evaluate(null));
     }
+
+    @Test
+    public void padSplitSurrogatePairs() {
+        // the end of each copy of the padding and the start of the next form one character
+        Map<String, Object> input = Map.of("c", "\ude02\ud83d");
+        String padding = "\ude02" + "\ud83d\ude02".repeat(5);
+        Assertions.assertEquals("x" + padding, jsonata("$pad('x', 7, c)").evaluate(input));
+        Assertions.assertEquals(padding + "x", jsonata("$pad('x', -7, c)").evaluate(input));
+    }
 }
