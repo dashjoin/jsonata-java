@@ -2496,12 +2496,12 @@ public class Functions {
             return DateTimeUtils.wordsToLong(value);
           if (picture.equals("W") || picture.equals("wW") || picture.equals("Ww"))
             return DateTimeUtils.wordsToLong(value.toLowerCase(Locale.ROOT));
-          if (picture.indexOf(':') >= 0) {
-            value = value.replace(':', ',');
-            picture = picture.replace(':', ',');
+          String digits = DateTimeUtils.toAsciiDigits(value, ordinal ? picture + ";o" : picture);
+          if (digits != null) {
+            // the separators of the picture have been removed
+            value = digits;
+            picture = "0";
           }
-          if (ordinal && value.length() >= 2)
-            value = value.substring(0, value.length()-2); // strip off the suffix
           picture = picture.replaceAll("[1-9]", "0"); // DecimalFormat only knows 0 as a digit
         }
         

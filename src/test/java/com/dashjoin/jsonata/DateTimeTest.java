@@ -200,4 +200,22 @@ public class DateTimeTest {
           Jsonata.jsonata("$fromMillis(" + c[0] + ", '" + c[1] + "')").evaluate(null), "" + c[1]);
     }
   }
+
+  @Test
+  public void testToMillisOffsetSeparators() {
+    String[][] cases = {
+        {"+05.30", "[Z00.00]", "1521743400000"},
+        {"-05*30", "[Z00*00]", "1521783000000"},
+        {"+05(30", "[Z00(00]", "1521743400000"},
+        {"+05+30", "[Z00+00]", "1521743400000"},
+        {"-05-30", "[Z00-00]", "1521783000000"},
+        {"+05|30", "[Z00|00]", "1521743400000"},
+        {"+05H30", "[Z00h00]", "1521743400000"},
+        {"GMT-05.30", "[z00.00]", "1521783000000"}};
+    for (String[] c : cases) {
+      Assertions.assertEquals(Long.parseLong(c[2]), toMillis("2018-03-23 " + c[0], "[Y0001]-[M01]-[D01] " + c[1]), c[1]);
+    }
+    Assertions.assertNull(toMillis("2018-03-23 +0530", "[Y0001]-[M01]-[D01] [Z00.00]"));
+    Assertions.assertNull(toMillis("2018-03-23 +05x30", "[Y0001]-[M01]-[D01] [Z00.00]"));
+  }
 }

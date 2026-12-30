@@ -1167,7 +1167,7 @@ public class DateTimeUtils implements Serializable {
                 boolean fixed = part.integerFormat.parseWidth != 0;
                 regex += "[-+][0-9]" + (fixed && !separator && (digits == 2 || digits == 4) ? "{" + digits + "}" : "+");
                 if (separator) {
-                    regex += part.integerFormat.groupingSeparators.get(0).character + "[0-9]"
+                    regex += Pattern.quote(part.integerFormat.groupingSeparators.get(0).character) + "[0-9]"
                         + (fixed ? "{" + part.integerFormat.groupingSeparators.get(0).position + "}" : "+");
                 } else if (part.integerFormat.mandatoryDigits <= 2) {
                     // [Z0] and [Z01] write any minutes as two digits after a colon
@@ -1193,8 +1193,13 @@ public class DateTimeUtils implements Serializable {
                         value = value.substring(1);
                         int offsetHours = 0, offsetMinutes = 0;
                         if (separator) {
-                            offsetHours = Integer.parseInt(value.substring(0, value.indexOf(part.integerFormat.groupingSeparators.get(0).character)));
-                            offsetMinutes = Integer.parseInt(value.substring(value.indexOf(part.integerFormat.groupingSeparators.get(0).character) + 1));
+                            int hoursEnd = 0;
+                            while (value.charAt(hoursEnd) >= '0' && value.charAt(hoursEnd) <= '9') {
+                                hoursEnd++;
+                            }
+                            int separatorLength = part.integerFormat.groupingSeparators.get(0).character.length();
+                            offsetHours = Integer.parseInt(value.substring(0, hoursEnd));
+                            offsetMinutes = Integer.parseInt(value.substring(hoursEnd + separatorLength));
                         } else if (value.indexOf(':') != -1) {
                             offsetHours = Integer.parseInt(value.substring(0, value.indexOf(':')));
                             offsetMinutes = Integer.parseInt(value.substring(value.indexOf(':') + 1));
@@ -1270,6 +1275,28 @@ public class DateTimeUtils implements Serializable {
         return matcher;
     }
 
+    /**
+     * The value without the grouping separators and any ordinal suffix of a decimal picture,
+     * and with its digits in ASCII. Returns null if the picture is not decimal.
+     */
+    public static String toAsciiDigits(String value, String picture) {
+        Format format = analyseIntegerPicture(picture);
+        return format.primary == formats.DECIMAL ? toAsciiDigits(value, format) : null;
+    }
+
+    private static String toAsciiDigits(String value, Format format) {
+        if (format.ordinal) {
+            value = value.substring(0, Math.max(0, value.length() - 2)); // strip off the suffix
+        }
+        for (GroupingSeparator separator : format.groupingSeparators) {
+            value = value.replace(separator.character, "");
+        }
+        StringBuilder digits = new StringBuilder();
+        value.codePoints().forEach(c -> digits.appendCodePoint(
+            c >= format.zeroCode && c <= format.zeroCode + 9 ? c - format.zeroCode + '0' : c));
+        return digits.toString();
+    }
+
     private static String abbreviate(String name, int maxWidth) {
         return name.length() > maxWidth ? name.substring(0, maxWidth) : name;
     }
@@ -1329,25 +1356,7 @@ public class DateTimeUtils implements Serializable {
                 matcher = new MatcherPart(regex) {
 
                     public int parse(String value) {
-                        String digits = value;
-                        if (formatSpec.ordinal) {
-                            digits = value.substring(0, value.length() - 2);
-                        }
-                        if (formatSpec.regular) {
-                            digits = String.join("", digits.split(","));
-                        } else {
-                            for (GroupingSeparator sep : formatSpec.groupingSeparators) {
-                                digits = String.join("", digits.split(sep.character));
-                            }
-                        }
-                        if (formatSpec.zeroCode != 0x30) {
-                            char[] chars = digits.toCharArray();
-                            for (int i = 0; i < chars.length; i++) {
-                                chars[i] = (char) (chars[i] - formatSpec.zeroCode + 0x30);
-                            }
-                            digits = new String(chars);
-                        }
-                        return Integer.parseInt(digits);
+                        return Integer.parseInt(toAsciiDigits(value, formatSpec));
                     }
                 };
                 break;
