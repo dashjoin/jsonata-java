@@ -43,6 +43,25 @@ public class WrongResultsTest {
     }
 
     @Test
+    public void regexValuesAreFunctions() {
+        assertEquals("function", eval("$type(/a/)"));
+        assertEquals("function", eval("$type(function($x){$x})"));
+        assertEquals("function", eval("$type($sum)"));
+        assertEquals("object", eval("$type({})"));
+    }
+
+    @Test
+    public void stringifyRegexValues() {
+        assertEquals("", eval("$string(/a/)"));
+        assertEquals("", eval("$string($sum)"));
+        assertEquals("[\"\",\"\",\"\",1,\"text\"]",
+                eval("($r := /a/; $string([$r,$sum,function($x){$x},1,'text']))"));
+        assertEquals("{\"matcher\":\"\",\"builtin\":\"\",\"lambda\":\"\",\"count\":1,\"text\":\"x\"}",
+                eval("($r := /a/; $string({'matcher':$r,'builtin':$sum,'lambda':function($x){$x}," +
+                        "'count':1,'text':'x'}))"));
+    }
+
+    @Test
     public void indexIsRoundedDown() {
         assertEquals(3, eval("[1,2,3][-0.5]"));
         assertEquals(2, eval("[1,2,3][-1.5]"));
