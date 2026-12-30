@@ -774,7 +774,7 @@ public class Parser implements Serializable {
             @Override Symbol led(Symbol left) {
                 this.lhs = left;
                 this.rhs = expression(Tokenizer.operators.get("@"));
-                if(!this.rhs.type.equals("variable")) {
+                if(!"variable".equals(this.rhs.type)) { // no type at the end of the expression
                     return handleError(new JException("S0214",
                         this.rhs.position,
                         "@"
@@ -791,7 +791,7 @@ public class Parser implements Serializable {
             @Override Symbol led(Symbol left) {
                 this.lhs = left;
                 this.rhs = expression(Tokenizer.operators.get("#"));
-                if(!this.rhs.type.equals("variable")) {
+                if(!"variable".equals(this.rhs.type)) { // no type at the end of the expression
                     return handleError(new JException("S0214",
                         this.rhs.position,
                         "#"
