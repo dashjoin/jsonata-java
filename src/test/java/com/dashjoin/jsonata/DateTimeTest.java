@@ -157,4 +157,47 @@ public class DateTimeTest {
     Assertions.assertEquals("+05:30", Jsonata.jsonata("$fromMillis(0, '[Z01:01o]', '+0530')").evaluate(null));
     Assertions.assertEquals("GMT-05", Jsonata.jsonata("$fromMillis(0, '[z01o]', '-0500')").evaluate(null));
   }
+
+  @Test
+  public void testToMillisAdjacentNumbersAndWidths() {
+    String[][] cases = {
+        {"20180821234567", "[Y0001][d001][H01][m01][s01][f01]", "1521808496700"},
+        {"2018082103336", "[Y0001][d001][H01][m01][s01]", "1521801216000"},
+        {"20180323+0530103336", "[Y0001][M01][D01][Z0001][H01][m01][s01]", "1521781416000"},
+        {"20180323-05:301033", "[Y0001][M01][D01][Z][H01][m01]", "1521820980000"},
+        {"20180323-051033", "[Y0001][M01][D01][Z01][H01][m01]", "1521819180000"},
+        {"20180323103361736", "[Y0001][M01][D01][H01][m01][f001][s01]", "1521801216617"},
+        {"2018 003 023", "[Y0001] [M001] [D001]", "1521763200000"},
+        {"23 May 2018", "[D] [MNn,3-4] [Y]", "1527033600000"},
+        {"23 September 2018", "[D] [MNn,*-9] [Y]", "1537660800000"},
+        {"Friday 23 March 2018", "[FNn,3-9] [D] [MNn] [Y]", "1521763200000"},
+        // a single digit does not fix the width
+        {"20180323", "[Y][M][D]", "1521763200000"}};
+    for (String[] c : cases) {
+      Assertions.assertEquals(Long.parseLong(c[2]), toMillis(c[0], c[1]), c[1]);
+    }
+  }
+
+  @Test
+  public void testToMillis12HourTimeOnly() {
+    // no date and no am/pm: today, in the morning
+    long millis = (Long) toMillis("7", "[h]");
+    Assertions.assertEquals(7 * 3600000L, Math.floorMod(millis, 86400000L));
+  }
+
+  @Test
+  public void testFromMillisWidthsAndBrackets() {
+    Object[][] cases = {
+        {1521801216617L, "[D] [MNn,*-3] [Y]", "23 Mar 2018"},
+        {1521801216617L, "[MNn,3] [FNn,3]", "March Friday"},
+        {1521801216617L, "[FN,*-3]", "FRI"},
+        {1521801216617L, "[[Y]]", "[Y]"},
+        {1521801216617L, "[[[H01]:[m01]]] end]]", "[10:33] end]"},
+        {951782400000L, "[X1,2-3] [d01,1-1]", "2000 60"},
+        {253402300799999L, "[Y0001] [s01].[f001]", "9999 59.999"}};
+    for (Object[] c : cases) {
+      Assertions.assertEquals(c[2],
+          Jsonata.jsonata("$fromMillis(" + c[0] + ", '" + c[1] + "')").evaluate(null), "" + c[1]);
+    }
+  }
 }

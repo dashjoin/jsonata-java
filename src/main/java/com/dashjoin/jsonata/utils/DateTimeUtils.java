@@ -349,6 +349,7 @@ public class DateTimeUtils implements Serializable {
         public int zeroCode = 0;
         public int mandatoryDigits = 0;
         public int optionalDigits = 0;
+        public int parseWidth = 0; // for parsing: the number of digits if directly followed by another number, or else 0
         public boolean regular = false;
         public Vector<GroupingSeparator> groupingSeparators = new Vector<>();
         public String token;
@@ -607,11 +608,7 @@ public class DateTimeUtils implements Serializable {
         public void addLiteral(String picture, int start, int end) {
             if (end > start) {
                 String literal = picture.substring(start, end);
-                if (literal.equals("]]"))
-                  // handle special case where picture ends with ]], split yields empty array
-                  literal = "]";
-                else
-                  literal = String.join("]", literal.split("]]"));
+                literal = literal.replace("]]", "]");
                 parts.add(new SpecPart("literal", literal));
             }
         }
@@ -741,6 +738,15 @@ public class DateTimeUtils implements Serializable {
                                 def.n = w;
                             }
                         }
+                    }
+                }
+                if (def.integerFormat != null && !format.parts.isEmpty()
+                    && (def.integerFormat.primary == formats.DECIMAL || def.component == 'f')) {
+                    // If this number directly follows another one, then the number of digits of the
+                    // previous one must be fixed for parsing
+                    Format previous = format.parts.lastElement().integerFormat;
+                    if (previous != null) {
+                        previous.parseWidth = previous.mandatoryDigits;
                     }
                 }
                 if (def.component == 'Z' || def.component == 'z') {
@@ -877,11 +883,9 @@ public class DateTimeUtils implements Serializable {
     }
 
     /**
-     * Formats milliseconds as a decimal fraction of a second (XPath F&amp;O 9.8.4.5): digits
-     * are padded and truncated on the right, so 29 ms is .029 with [f1] and .02 with [f01].
+     * The least and most digits of fractional seconds
      */
-    private static String formatFractionalSeconds(int millis, SpecPart markerSpec) {
-        int[] picture = markerSpec.presentation1.codePoints().toArray();
+    private static Pair<Integer, Integer> fractionalSecondsDigits(SpecPart markerSpec) {
         // The empty modifier keeps any semicolon in the picture a grouping separator
         Format format = analyseIntegerPicture(markerSpec.presentation1 + ";");
         int minDigits = format.mandatoryDigits;
@@ -894,9 +898,23 @@ public class DateTimeUtils implements Serializable {
             if (markerSpec.width.getRight() != null) {
                 maxDigits = Math.max(maxDigits, markerSpec.width.getRight());
             }
-        } else if (picture.length == 1) {
+        } else if (markerSpec.presentation1.codePointCount(0, markerSpec.presentation1.length()) == 1) {
             maxDigits = 3; // a single digit allows the full millisecond precision
         }
+        return new Pair<>(minDigits, maxDigits);
+    }
+
+    /**
+     * Formats milliseconds as a decimal fraction of a second (XPath F&amp;O 9.8.4.5): digits
+     * are padded and truncated on the right, so 29 ms is .029 with [f1] and .02 with [f01].
+     */
+    private static String formatFractionalSeconds(int millis, SpecPart markerSpec) {
+        int[] picture = markerSpec.presentation1.codePoints().toArray();
+        // The empty modifier keeps any semicolon in the picture a grouping separator
+        Format format = analyseIntegerPicture(markerSpec.presentation1 + ";");
+        Pair<Integer, Integer> digits = fractionalSecondsDigits(markerSpec);
+        int minDigits = digits.getLeft();
+        int maxDigits = digits.getRight();
 
         StringBuilder fraction = new StringBuilder(Functions.leftPad("" + millis, 3, "0"));
         while (fraction.length() > minDigits && fraction.charAt(fraction.length() - 1) == '0') {
@@ -1068,7 +1086,8 @@ public class DateTimeUtils implements Serializable {
                         components.put(part, "MDd".indexOf(part) != -1 ? 1 : 0);
                         endSpecified = true;
                     } else {
-                        components.put(part, Integer.parseInt(getDateTimeFragment(now, part)));
+                        // am/pm defaults to am, as in jsonata-js
+                        components.put(part, part == 'P' ? 0 : Integer.parseInt(getDateTimeFragment(now, part)));
                     }
                 } else {
                     startSpecified = true;
@@ -1142,9 +1161,14 @@ public class DateTimeUtils implements Serializable {
                 if (part.component == 'z') {
                     regex = "GMT";
                 }
-                regex += "[-+][0-9]+";
+                // If directly followed by digits, the number of digits is fixed: the minutes after
+                // a separator, or else the hours in [Z01], or the hours and minutes in [Z0001]
+                int digits = part.integerFormat.mandatoryDigits;
+                boolean fixed = part.integerFormat.parseWidth != 0;
+                regex += "[-+][0-9]" + (fixed && !separator && (digits == 2 || digits == 4) ? "{" + digits + "}" : "+");
                 if (separator) {
-                    regex += part.integerFormat.groupingSeparators.get(0).character + "[0-9]+";
+                    regex += part.integerFormat.groupingSeparators.get(0).character + "[0-9]"
+                        + (fixed ? "{" + part.integerFormat.groupingSeparators.get(0).position + "}" : "+");
                 } else if (part.integerFormat.mandatoryDigits <= 2) {
                     // [Z0] and [Z01] write any minutes as two digits after a colon
                     regex += "(?::[0-9]{2})?";
@@ -1188,7 +1212,15 @@ public class DateTimeUtils implements Serializable {
                     }
                 };
             } else if (part.component == 'f') {
-                res = new MatcherPart("[0-9]+") {
+                String regex = "[0-9]+";
+                if (part.integerFormat != null && part.integerFormat.parseWidth != 0
+                    && part.integerFormat.primary == formats.DECIMAL) {
+                    Pair<Integer, Integer> digits = fractionalSecondsDigits(part);
+                    if (digits.getLeft().equals(digits.getRight())) {
+                        regex = "[0-9]{" + digits.getLeft() + "}";
+                    }
+                }
+                res = new MatcherPart(regex) {
                     public int parse(String value) {
                         // A decimal fraction: 5 is 500 ms. Digits after the third are ignored.
                         return Integer.parseInt((value + "00").substring(0, 3));
@@ -1203,7 +1235,7 @@ public class DateTimeUtils implements Serializable {
                 if (part.component == 'M' || part.component == 'x') {
                     for (int i = 0; i < months.length; i++) {
                         if (part.width != null && part.width.getRight() != null) {
-                            lookup.put(months[i].substring(0, part.width.getRight()).toLowerCase(Locale.ROOT), i + 1);
+                            lookup.put(abbreviate(months[i], part.width.getRight()).toLowerCase(Locale.ROOT), i + 1);
                         } else {
                             lookup.put(months[i].toLowerCase(Locale.ROOT), i + 1);
                         }
@@ -1211,7 +1243,7 @@ public class DateTimeUtils implements Serializable {
                 } else if (part.component == 'F') {
                     for (int i = 1; i < days.length; i++) {
                         if (part.width != null && part.width.getRight() != null) {
-                            lookup.put(days[i].substring(0, part.width.getRight()).toLowerCase(Locale.ROOT), i);
+                            lookup.put(abbreviate(days[i], part.width.getRight()).toLowerCase(Locale.ROOT), i);
                         } else {
                             lookup.put(days[i].toLowerCase(Locale.ROOT), i);
                         }
@@ -1236,6 +1268,10 @@ public class DateTimeUtils implements Serializable {
             matcher.parts.add(res);
         }
         return matcher;
+    }
+
+    private static String abbreviate(String name, int maxWidth) {
+        return name.length() > maxWidth ? name.substring(0, maxWidth) : name;
     }
 
     private static MatcherPart generateRegex(char component, Format formatSpec) {
@@ -1278,24 +1314,14 @@ public class DateTimeUtils implements Serializable {
             }
             case DECIMAL: {
                 String regex = "[0-9]+";
-                switch(component) {
-                  case 'Y': {
-                    regex = "[0-9]{2,4}";
-                    break;
-                  }
-                  case 'M': //
-                  case 'D': //
-                  case 'H': //
-                  case 'h': //
-                  case 'm': //
-                  case 's': {
-                    regex = "[0-9]{1,2}";
-                    break;
-                  }
-                  default: {
-                    break;
-                  }
-                    
+                if (formatSpec.parseWidth >= 2) {
+                    // not for a single digit, so that [Y][M][D] reads 20181123
+                    regex = "[0-9]{" + formatSpec.parseWidth + "}";
+                } else if (component == 'Y') {
+                    regex = "[0-9]{2," + Math.max(4, formatSpec.mandatoryDigits) + "}";
+                } else if ("MDHhms".indexOf(component) != -1) {
+                    // [M001] is written with leading zeros
+                    regex = "[0-9]{1," + Math.max(2, formatSpec.mandatoryDigits) + "}";
                 }
                 if (formatSpec.ordinal) {
                     regex += "(?:th|st|nd|rd)";
