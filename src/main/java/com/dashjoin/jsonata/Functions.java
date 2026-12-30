@@ -2485,17 +2485,15 @@ public class Functions {
           if (ordinal)
             picture = picture.substring(0, picture.length()-2);
           if (picture.equals("a"))
-            return DateTimeUtils.lettersToDecimal(value, 'a');
+            return Utils.convertNumber(DateTimeUtils.lettersToDecimal(value, 'a'));
           if (picture.equals("A"))
-            return DateTimeUtils.lettersToDecimal(value, 'A');
+            return Utils.convertNumber(DateTimeUtils.lettersToDecimal(value, 'A'));
           if (picture.equals("i"))
             return DateTimeUtils.romanToDecimal(value.toUpperCase(Locale.ROOT));
           if (picture.equals("I"))
             return DateTimeUtils.romanToDecimal(value);
-          if (picture.equals("w"))
-            return DateTimeUtils.wordsToLong(value);
-          if (picture.equals("W") || picture.equals("wW") || picture.equals("Ww"))
-            return DateTimeUtils.wordsToLong(value.toLowerCase(Locale.ROOT));
+          if (picture.equals("w") || picture.equals("W") || picture.equals("wW") || picture.equals("Ww"))
+            return Utils.convertNumber(DateTimeUtils.wordsToDouble(value.toLowerCase(Locale.ROOT)));
           String digits = DateTimeUtils.toAsciiDigits(value, ordinal ? picture + ";o" : picture);
           if (digits != null) {
             // the separators of the picture have been removed

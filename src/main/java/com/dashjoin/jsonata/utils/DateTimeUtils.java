@@ -202,29 +202,29 @@ public class DateTimeUtils implements Serializable {
     }
 
     /**
-     * long version of above
+     * double version of above, for numbers of any size
      */
-    public static long wordsToLong(String text) {
+    public static double wordsToDouble(String text) {
       String[] parts = text.split(",\\s|\\sand\\s|[\\s\\-]");
       Long[] values = new Long[parts.length];
       for (int i = 0; i < parts.length; i++) {
           values[i] = wordValuesLong.get(parts[i]);
       }
-      Stack<Long> segs = new Stack<>();
-      segs.push((long)0);
+      Stack<Double> segs = new Stack<>();
+      segs.push(0d);
       for (Long value : values) {
           if (value < 100) {
-              Long top = segs.pop();
+              Double top = segs.pop();
               if (top >= 1000) {
                   segs.push(top);
-                  top = (long)0;
+                  top = 0d;
               }
               segs.push(top + value);
           } else {
               segs.push(segs.pop() * value);
           }
       }
-      return segs.stream().mapToLong(i -> i.longValue()).sum();
+      return segs.stream().mapToDouble(i -> i).sum();
   }
 
     private static class RomanNumeral {
@@ -245,6 +245,10 @@ public class DateTimeUtils implements Serializable {
             return this.letters;
         }
     }
+
+    // The largest number formatted in Roman numerals, as in the jsonata-js reference.
+    // Larger numbers are formatted with digits.
+    private static final long MAX_ROMAN = 10_000_000;
 
     private static RomanNumeral[] romanNumerals = {
         new RomanNumeral(1000, "m"),
@@ -277,13 +281,13 @@ public class DateTimeUtils implements Serializable {
     }
 
     private static String decimalToRoman(int value) {
-        for (int i = 0; i < romanNumerals.length; i++) {
-            RomanNumeral numeral = romanNumerals[i];
-            if (value >= numeral.getValue()) {
-                return numeral.getLetters() + decimalToRoman(value - numeral.getValue());
+        StringBuilder roman = new StringBuilder();
+        for (RomanNumeral numeral : romanNumerals) {
+            for (; value >= numeral.getValue(); value -= numeral.getValue()) {
+                roman.append(numeral.getLetters());
             }
         }
-        return "";
+        return roman.toString();
     }
 
     public static int romanToDecimal(String roman) {
@@ -385,6 +389,10 @@ public class DateTimeUtils implements Serializable {
                 formattedInteger = decimalToLetters(value, format.case_type == tcase.UPPER ? "A" : "a");
                 break;
             case ROMAN:
+                if (value > MAX_ROMAN) {
+                    formattedInteger = Long.toString(value);
+                    break;
+                }
                 formattedInteger = decimalToRoman((int)value);
                 if (format.case_type == tcase.UPPER) {
                     formattedInteger = formattedInteger.toUpperCase(Locale.ROOT);
@@ -421,6 +429,9 @@ public class DateTimeUtils implements Serializable {
                     Collections.reverse(format.groupingSeparators);
                     for (GroupingSeparator separator : format.groupingSeparators) {
                         int pos = formattedInteger.length() - separator.position;
+                        if (pos <= 0) {
+                            continue; // no digits before the separator
+                        }
                         formattedInteger = formattedInteger.substring(0, pos) + separator.character + formattedInteger.substring(pos);
                     }
                 }
@@ -1310,7 +1321,7 @@ public class DateTimeUtils implements Serializable {
                 matcher = new MatcherPart(regex) {
 
                     public int parse(String value) {
-                        return lettersToDecimal(value, isUpper ? 'A' : 'a');
+                        return (int) lettersToDecimal(value, isUpper ? 'A' : 'a');
                     }
                 };
                 break;
@@ -1370,8 +1381,8 @@ public class DateTimeUtils implements Serializable {
         return matcher;
     }
 
-    public static int lettersToDecimal(String letters, char aChar) {
-        int decimal = 0;
+    public static double lettersToDecimal(String letters, char aChar) {
+        double decimal = 0;
         char[] chars = letters.toCharArray();
         for (int i = 0; i < chars.length; i++) {
             decimal += (chars[chars.length - i - 1] - aChar + 1) * Math.pow(26, i);

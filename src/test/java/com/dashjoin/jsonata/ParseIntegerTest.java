@@ -52,4 +52,38 @@ public class ParseIntegerTest {
             assertEquals(Long.parseLong(c[2]), ((Number) res).longValue(), c[1]);
         }
     }
+
+    @Test
+    public void parseIntegerWordsAndLetters() {
+        Object[][] cases = {
+            {"twenty-one", "w", 21d},
+            {"Twenty-One", "w", 21d},
+            {"TWENTY-ONE", "W", 21d},
+            {"one thousand, two hundred and three", "w", 1203d},
+            {"three billion trillion", "w", 3e21},
+            {"AB", "A", 28d},
+            {"ZZZZZZZ", "A", 8353082582d},
+            {"zzzzzzz", "a", 8353082582d}};
+        for (Object[] c : cases) {
+            Object res = jsonata("$parseInteger('" + c[0] + "', '" + c[1] + "')").evaluate(null);
+            assertEquals((double) c[2], ((Number) res).doubleValue(), (String) c[0]);
+        }
+    }
+
+    @Test
+    public void formatIntegerSeparatorsAndRoman() {
+        String[][] cases = {
+            {"12", "##,##,##0", "12"},
+            {"123", "##,##,##0", "123"},
+            {"12345", "##,##,##0", "12,345"},
+            {"1234567", "##,##,##0", "12,34,567"},
+            {"-123", "##,##,##0", "-123"},
+            {"1994", "I", "MCMXCIV"},
+            {"10000001", "I", "10000001"},
+            {"-2000000000", "i", "-2000000000"}};
+        for (String[] c : cases) {
+            assertEquals(c[2], jsonata("$formatInteger(" + c[0] + ", '" + c[1] + "')").evaluate(null), c[0]);
+        }
+        assertEquals(10000, jsonata("$length($formatInteger(10000000, 'I'))").evaluate(null));
+    }
 }
