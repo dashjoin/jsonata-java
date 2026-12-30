@@ -289,4 +289,30 @@ public class DateTimeTest {
         Assertions.assertTrue(millis >= before && millis <= System.currentTimeMillis());
         Assertions.assertNull(toMillis("abc", "abc"));
     }
+
+    @Test
+    public void widthWithoutMaximum() {
+        Assertions.assertEquals("MMXVIII", Jsonata.jsonata("$fromMillis(1521801216168, '[YI,2]')").evaluate(null));
+        Assertions.assertEquals("MMXVIII", Jsonata.jsonata("$fromMillis(1521801216168, '[YI,2-*]')").evaluate(null));
+        Assertions.assertEquals("XVIII", Jsonata.jsonata("$fromMillis(1521801216168, '[YI,2-2]')").evaluate(null));
+        Assertions.assertEquals("two thousand and eighteen", Jsonata.jsonata("$fromMillis(1521801216168, '[Yw,3]')").evaluate(null));
+        Assertions.assertEquals("18", Jsonata.jsonata("$fromMillis(1521801216168, '[Y,2]')").evaluate(null));
+        Assertions.assertEquals("18", Jsonata.jsonata("$fromMillis(1521801216168, '[Y,2-*]')").evaluate(null));
+        Assertions.assertEquals("1", Jsonata.jsonata("$fromMillis(1521801216168, '[f,*]')").evaluate(null));
+        Assertions.assertEquals("1", Jsonata.jsonata("$fromMillis(1521801216168, '[f1,*-*]')").evaluate(null));
+        Assertions.assertEquals("168", Jsonata.jsonata("$fromMillis(1521801216168, '[f]')").evaluate(null));
+        Assertions.assertEquals("168", Jsonata.jsonata("$fromMillis(1521801216168, '[f,3-3]')").evaluate(null));
+        Assertions.assertEquals("168", Jsonata.jsonata("$fromMillis(1521801216168, '[f001,*]')").evaluate(null));
+    }
+
+    @Test
+    public void toMillisAmWithoutHour() {
+        Assertions.assertEquals(1527811200000L, toMillis("2018-06 am", "[Y]-[M] [P]"));
+        Assertions.assertEquals(1514764800000L, toMillis("2018 AM", "[Y] [P]"));
+        Assertions.assertEquals(1527897600000L, toMillis("2018-06-02 am", "[Y]-[M]-[D] [P]"));
+        Assertions.assertEquals(1527899400000L, toMillis("2018-06-02 12:30 am", "[Y]-[M]-[D] [h]:[m] [P]"));
+        Assertions.assertEquals(1527949800000L, toMillis("2018-06-02 02:30 pm", "[Y]-[M]-[D] [h]:[m] [P]"));
+        JException e = Assertions.assertThrows(JException.class, () -> toMillis("2018-06 pm", "[Y]-[M] [P]"));
+        Assertions.assertEquals("D3136", e.getError());
+    }
 }

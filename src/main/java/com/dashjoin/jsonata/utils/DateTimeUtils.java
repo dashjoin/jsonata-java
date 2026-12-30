@@ -768,7 +768,7 @@ public class DateTimeUtils implements Serializable {
                         if (def.width != null && def.width.getRight() != null) {
                             def.n = def.width.getRight();
                             def.integerFormat.mandatoryDigits = def.n;
-                        } else {
+                        } else if (def.integerFormat.primary == formats.DECIMAL) {
                             int w = def.integerFormat.mandatoryDigits + def.integerFormat.optionalDigits;
                             if (w >= 2) {
                                 def.n = w;
@@ -1103,12 +1103,13 @@ public class DateTimeUtils implements Serializable {
             boolean dateD = !dateC && isType(dmD, mask);
 
             mask = 0;
+            // am without an hour doesn't specify anything
+            boolean onlyAm = components.get('h') == null && Integer.valueOf(0).equals(components.get('P'));
             for (char part : "PHhmsf".toCharArray()) {
                 mask <<= 1;
-                if (components.get(part) != null) {
+                if (components.get(part) != null && !(part == 'P' && onlyAm)) {
                     mask += 1;
                 }
-                ;
             }
 
             boolean timeA = isType(tmA, mask);
