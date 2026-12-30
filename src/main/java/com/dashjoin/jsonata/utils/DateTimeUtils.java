@@ -49,7 +49,9 @@ import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneOffset;
 import java.time.temporal.IsoFields;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -58,8 +60,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Stack;
 import java.util.Vector;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 // import org.apache.commons.lang3.ArrayUtils;
 // import org.apache.commons.lang3.StringUtils;
@@ -90,6 +90,21 @@ public class DateTimeUtils implements Serializable {
 
     public static String numberToWords(long value, boolean ordinal) {
         return lookup(value, false, ordinal);
+    }
+
+    // For numbers of any size
+    private static String lookup(BigInteger num, boolean prev, boolean ord) {
+        if (num.bitLength() < Long.SIZE) {
+            return lookup(num.longValue(), prev, ord);
+        }
+        BigInteger[] parts = num.divideAndRemainder(BigInteger.TEN.pow(3 * magnitudes.length));
+        String words = (prev ? ", " : "") + lookup(parts[0], false, false) + " " + magnitudes[magnitudes.length - 1];
+        if (parts[1].signum() > 0) {
+            words += lookup(parts[1], true, ord);
+        } else if (ord) {
+            words += "th";
+        }
+        return words;
     }
 
     private static String lookup(long num, boolean prev, boolean ord) {
@@ -145,6 +160,7 @@ public class DateTimeUtils implements Serializable {
             wordValues.put(lword, (i + 2) * 10);
             wordValues.put(lword.substring(0, lword.length() - 1) + "ieth", wordValues.get(lword));
         }
+        wordValues.put("hundredth", 100);
         wordValues.put("hundreth", 100);
         for (int i = 0; i < magnitudes.length; i++) {
             String lword = magnitudes[i].toLowerCase(Locale.ROOT);
@@ -177,31 +193,22 @@ public class DateTimeUtils implements Serializable {
         }
     }
 
-    public static int wordsToNumber(String text) {
-        String[] parts = text.split(",\\s|\\sand\\s|[\\s\\-]");
-        Integer[] values = new Integer[parts.length];
-        for (int i = 0; i < parts.length; i++) {
-            values[i] = wordValues.get(parts[i]);
-        }
-        Stack<Integer> segs = new Stack<>();
-        segs.push(0);
-        for (Integer value : values) {
-            if (value < 100) {
-                Integer top = segs.pop();
-                if (top >= 1000) {
-                    segs.push(top);
-                    top = 0;
-                }
-                segs.push(top + value);
-            } else {
-                segs.push(segs.pop() * value);
-            }
-        }
-        return segs.stream().mapToInt(i -> i.intValue()).sum();
+    /**
+     * Replaces the whitespace that \s only matches in JavaScript, such as a non-breaking space, by a space
+     */
+    public static String normalizeSpaces(String text) {
+        return text.replaceAll("[\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]", " ");
     }
 
     /**
-     * long version of above
+     * The value of a number in words. A number too large for an int gives Integer.MAX_VALUE.
+     */
+    public static int wordsToNumber(String text) {
+        return (int) wordsToDouble(text);
+    }
+
+    /**
+     * long version of above, for numbers that fit in a long
      */
     public static long wordsToLong(String text) {
       String[] parts = text.split(",\\s|\\sand\\s|[\\s\\-]");
@@ -226,6 +233,32 @@ public class DateTimeUtils implements Serializable {
       return segs.stream().mapToLong(i -> i.longValue()).sum();
   }
 
+    /**
+     * double version of above, for numbers of any size
+     */
+    public static double wordsToDouble(String text) {
+      String[] parts = normalizeSpaces(text).split(",\\s|\\sand\\s|[\\s\\-]");
+      Long[] values = new Long[parts.length];
+      for (int i = 0; i < parts.length; i++) {
+          values[i] = wordValuesLong.get(parts[i]);
+      }
+      Stack<Double> segs = new Stack<>();
+      segs.push(0d);
+      for (Long value : values) {
+          if (value < 100) {
+              Double top = segs.pop();
+              if (top >= 1000) {
+                  segs.push(top);
+                  top = 0d;
+              }
+              segs.push(top + value);
+          } else {
+              segs.push(segs.pop() * value);
+          }
+      }
+      return segs.stream().mapToDouble(i -> i).sum();
+  }
+
     private static class RomanNumeral {
 
         private int value;
@@ -244,6 +277,10 @@ public class DateTimeUtils implements Serializable {
             return this.letters;
         }
     }
+
+    // The largest number formatted in Roman numerals, as in the jsonata-js reference.
+    // Larger numbers are formatted with digits.
+    private static final BigInteger MAX_ROMAN = BigInteger.valueOf(10_000_000);
 
     private static RomanNumeral[] romanNumerals = {
         new RomanNumeral(1000, "m"),
@@ -276,13 +313,13 @@ public class DateTimeUtils implements Serializable {
     }
 
     private static String decimalToRoman(int value) {
-        for (int i = 0; i < romanNumerals.length; i++) {
-            RomanNumeral numeral = romanNumerals[i];
-            if (value >= numeral.getValue()) {
-                return numeral.getLetters() + decimalToRoman(value - numeral.getValue());
+        StringBuilder roman = new StringBuilder();
+        for (RomanNumeral numeral : romanNumerals) {
+            for (; value >= numeral.getValue(); value -= numeral.getValue()) {
+                roman.append(numeral.getLetters());
             }
         }
-        return "";
+        return roman.toString();
     }
 
     public static int romanToDecimal(String roman) {
@@ -301,17 +338,36 @@ public class DateTimeUtils implements Serializable {
         return decimal;
     }
 
-    private static String decimalToLetters(long value, String aChar) {
+    // Uses double, like the jsonata-js reference, for numbers of any size
+    private static String decimalToLetters(double value, String aChar) {
         Vector<String> letters = new Vector<>();
         char aCode = aChar.charAt(0);
         while (value > 0) {
             letters.insertElementAt(Character.toString((char) ((value - 1) % 26 + aCode)), 0);
-            value = (value - 1) / 26;
+            value = Math.floor((value - 1) / 26);
         }
         return letters.stream().reduce("", (a, b) -> a + b);
     }
 
+    /**
+     * exact version of above, for numbers too large for a double
+     */
+    private static String decimalToLetters(BigInteger value, String aChar) {
+        StringBuilder letters = new StringBuilder();
+        char aCode = aChar.charAt(0);
+        while (value.signum() > 0) {
+            BigInteger[] result = value.subtract(BigInteger.ONE).divideAndRemainder(BigInteger.valueOf(26));
+            letters.append((char) (result[1].intValue() + aCode));
+            value = result[0];
+        }
+        return letters.reverse().toString();
+    }
+
     public static String formatInteger(long value, String picture) {
+        return formatInteger(BigInteger.valueOf(value), picture);
+    }
+
+    public static String formatInteger(BigInteger value, String picture) {
         Format format = analyseIntegerPicture(picture);
         return formatInteger(value, format);
     }
@@ -348,6 +404,7 @@ public class DateTimeUtils implements Serializable {
         public int zeroCode = 0;
         public int mandatoryDigits = 0;
         public int optionalDigits = 0;
+        public int parseWidth = 0; // for parsing: the number of digits if directly followed by another number, or else 0
         public boolean regular = false;
         public Vector<GroupingSeparator> groupingSeparators = new Vector<>();
         public String token;
@@ -375,21 +432,32 @@ public class DateTimeUtils implements Serializable {
     }
 
     private static String formatInteger(long value, Format format) {
+        return formatInteger(BigInteger.valueOf(value), format);
+    }
+
+    private static String formatInteger(BigInteger value, Format format) {
         String formattedInteger = "";
-        boolean negative = value < 0;
-        value = Math.abs(value);
+        boolean negative = value.signum() < 0;
+        value = value.abs();
         switch (format.primary) {
             case LETTERS:
-                formattedInteger = decimalToLetters(value, format.case_type == tcase.UPPER ? "A" : "a");
+                String firstLetter = format.case_type == tcase.UPPER ? "A" : "a";
+                formattedInteger = Double.isInfinite(value.doubleValue())
+                    ? decimalToLetters(value, firstLetter)
+                    : decimalToLetters(value.doubleValue(), firstLetter);
                 break;
             case ROMAN:
-                formattedInteger = decimalToRoman((int)value);
+                if (value.compareTo(MAX_ROMAN) > 0) {
+                    formattedInteger = value.toString();
+                    break;
+                }
+                formattedInteger = decimalToRoman(value.intValue());
                 if (format.case_type == tcase.UPPER) {
                     formattedInteger = formattedInteger.toUpperCase(Locale.ROOT);
                 }
                 break;
             case WORDS:
-                formattedInteger = numberToWords(value, format.ordinal);
+                formattedInteger = lookup(value, false, format.ordinal);
                 if (format.case_type == tcase.UPPER) {
                     formattedInteger = formattedInteger.toUpperCase(Locale.ROOT);
                 } else if (format.case_type == tcase.LOWER) {
@@ -397,7 +465,7 @@ public class DateTimeUtils implements Serializable {
                 }
                 break;
             case DECIMAL:
-                formattedInteger = "" + value;
+                formattedInteger = value.toString();
                 int padLength = format.mandatoryDigits - formattedInteger.length();
                 if (padLength > 0) {
                     formattedInteger = Functions.leftPad(formattedInteger, format.mandatoryDigits, "0");
@@ -419,6 +487,9 @@ public class DateTimeUtils implements Serializable {
                     Collections.reverse(format.groupingSeparators);
                     for (GroupingSeparator separator : format.groupingSeparators) {
                         int pos = formattedInteger.length() - separator.position;
+                        if (pos <= 0) {
+                            continue; // no digits before the separator
+                        }
                         formattedInteger = formattedInteger.substring(0, pos) + separator.character + formattedInteger.substring(pos);
                     }
                 }
@@ -559,8 +630,9 @@ public class DateTimeUtils implements Serializable {
         int factor = indexes.stream()
             .reduce((a, b) -> BigInteger.valueOf(a).gcd(BigInteger.valueOf(b)).intValue())
             .get();
+        Set<Integer> positions = new HashSet<>(indexes);
         for (int index = 1; index <= indexes.size(); index++) {
-            if (indexes.indexOf(index * factor) == -1) {
+            if (!positions.contains(index * factor)) {
                 return 0;
             }
         }
@@ -606,11 +678,7 @@ public class DateTimeUtils implements Serializable {
         public void addLiteral(String picture, int start, int end) {
             if (end > start) {
                 String literal = picture.substring(start, end);
-                if (literal.equals("]]"))
-                  // handle special case where picture ends with ]], split yields empty array
-                  literal = "]";
-                else
-                  literal = String.join("]", literal.split("]]"));
+                literal = literal.replace("]]", "]");
                 parts.add(new SpecPart("literal", literal));
             }
         }
@@ -668,7 +736,7 @@ public class DateTimeUtils implements Serializable {
                     throw new JException("D3135", -1);
                 }
                 String marker = picture.substring(start + 1, pos);
-                marker = String.join("", marker.split("\\s+"));
+                marker = String.join("", normalizeSpaces(marker).split("\\s+"));
                 if (marker.isEmpty()) {
                     throw new JException("D3132", -1, "");
                 }
@@ -734,7 +802,7 @@ public class DateTimeUtils implements Serializable {
                         if (def.width != null && def.width.getRight() != null) {
                             def.n = def.width.getRight();
                             def.integerFormat.mandatoryDigits = def.n;
-                        } else {
+                        } else if (def.integerFormat.primary == formats.DECIMAL) {
                             int w = def.integerFormat.mandatoryDigits + def.integerFormat.optionalDigits;
                             if (w >= 2) {
                                 def.n = w;
@@ -742,9 +810,18 @@ public class DateTimeUtils implements Serializable {
                         }
                     }
                 }
+                if (def.integerFormat != null && !format.parts.isEmpty()
+                    && (def.integerFormat.primary == formats.DECIMAL || def.component == 'f')) {
+                    // If this number directly follows another one, then the number of digits of the
+                    // previous one must be fixed for parsing
+                    Format previous = format.parts.lastElement().integerFormat;
+                    if (previous != null) {
+                        previous.parseWidth = previous.mandatoryDigits;
+                    }
+                }
                 if (def.component == 'Z' || def.component == 'z') {
+                    // an offset has no ordinal form, so the 'o' modifier is ignored
                     def.integerFormat = analyseIntegerPicture(def.presentation1);
-                    def.integerFormat.ordinal = def.ordinal;
                 }
                 format.parts.add(def);
                 start = pos + 1;
@@ -755,12 +832,27 @@ public class DateTimeUtils implements Serializable {
         return format;
     }
 
+    // The largest width modifier allowed, as in the jsonata-js reference
+    private static final int MAX_WIDTH = 100;
+
     private static Integer parseWidth(String wm) {
         if (wm == null || wm.equals("*")) {
             return null;
-        } else {
-            return Integer.parseInt(wm);
         }
+        // a large width would produce a long string from a small expression
+        int width;
+        try {
+            width = Integer.parseInt(wm);
+        } catch (NumberFormatException e) {
+            if (wm.matches("\\+?\\p{Nd}+")) {
+                throw new JException("D3142", -1, wm);
+            }
+            throw e;
+        }
+        if (width > MAX_WIDTH) {
+            throw new JException("D3142", -1, wm);
+        }
+        return width;
     }
 
     private static String[] days = {
@@ -791,7 +883,11 @@ public class DateTimeUtils implements Serializable {
             formatSpec = analyseDateTimePicture(picture);
         }
 
-        int offsetMillis = (60 * offsetHours + offsetMinutes) * 60 * 1000;
+        long offsetMillis = (60L * offsetHours + offsetMinutes) * 60 * 1000;
+        // millis is checked first, so that adding the offset can't overflow
+        if (!isValidMillis(millis) || !isValidMillis(millis + offsetMillis)) {
+            return null;
+        }
         LocalDateTime dateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis + offsetMillis), ZoneOffset.UTC);
         String result = "";
         for (SpecPart part : formatSpec.parts) {
@@ -834,27 +930,30 @@ public class DateTimeUtils implements Serializable {
                 componentValue = formatInteger(Integer.parseInt(componentValue), markerSpec.integerFormat);
             }
         } else if (markerSpec.component == 'f') {
-            componentValue = formatInteger(Integer.parseInt(componentValue), markerSpec.integerFormat);
+            int millis = Integer.parseInt(componentValue);
+            componentValue = markerSpec.integerFormat.primary == formats.DECIMAL
+                ? formatFractionalSeconds(millis, markerSpec)
+                : formatInteger(millis, markerSpec.integerFormat);
         } else if (markerSpec.component == 'Z' || markerSpec.component == 'z') {
             int offset = offsetHours * 100 + offsetMinutes;
+            // Format the magnitude and add the sign once, so that it is not repeated
+            // on the minutes or lost when the hours are zero
             if (markerSpec.integerFormat.regular) {
-                componentValue = formatInteger(offset, markerSpec.integerFormat);
+                componentValue = formatInteger(Math.abs(offset), markerSpec.integerFormat);
             } else {
                 int numDigits = markerSpec.integerFormat.mandatoryDigits;
                 if (numDigits == 1 || numDigits == 2) {
-                    componentValue = formatInteger(offsetHours, markerSpec.integerFormat);
+                    componentValue = formatInteger(Math.abs(offsetHours), markerSpec.integerFormat);
                     if (offsetMinutes != 0) {
-                        componentValue += ":" + formatInteger(offsetMinutes, "00");
+                        componentValue += ":" + formatInteger(Math.abs(offsetMinutes), "00");
                     }
                 } else if (numDigits == 3 || numDigits == 4) {
-                    componentValue = formatInteger(offset, markerSpec.integerFormat);
+                    componentValue = formatInteger(Math.abs(offset), markerSpec.integerFormat);
                 } else {
                     throw new JException("D3134", -1);
                 }
             }
-            if (offset >= 0) {
-                componentValue = "+" + componentValue;
-            }
+            componentValue = (offset < 0 ? "-" : "+") + componentValue;
             if (markerSpec.component == 'z') {
                 componentValue = "GMT" + componentValue;
             }
@@ -870,6 +969,70 @@ public class DateTimeUtils implements Serializable {
             }
         }
         return componentValue;
+    }
+
+    /**
+     * The least and most digits of fractional seconds
+     */
+    private static Pair<Integer, Integer> fractionalSecondsDigits(SpecPart markerSpec) {
+        // The empty modifier keeps any semicolon in the picture a grouping separator
+        Format format = analyseIntegerPicture(markerSpec.presentation1 + ";");
+        int minDigits = format.mandatoryDigits;
+        int maxDigits = minDigits + format.optionalDigits;
+        if (markerSpec.width != null) {
+            if (markerSpec.width.getLeft() != null) {
+                minDigits = Math.max(minDigits, markerSpec.width.getLeft());
+            }
+            maxDigits = Math.max(maxDigits, minDigits);
+            if (markerSpec.width.getRight() != null) {
+                maxDigits = Math.max(maxDigits, markerSpec.width.getRight());
+            }
+        } else if (markerSpec.presentation1.codePointCount(0, markerSpec.presentation1.length()) == 1) {
+            maxDigits = 3; // a single digit allows the full millisecond precision
+        }
+        return new Pair<>(minDigits, maxDigits);
+    }
+
+    /**
+     * Formats milliseconds as a decimal fraction of a second (XPath F&amp;O 9.8.4.5): digits
+     * are padded and truncated on the right, so 29 ms is .029 with [f1] and .02 with [f01].
+     */
+    private static String formatFractionalSeconds(int millis, SpecPart markerSpec) {
+        int[] picture = markerSpec.presentation1.codePoints().toArray();
+        // The empty modifier keeps any semicolon in the picture a grouping separator
+        Format format = analyseIntegerPicture(markerSpec.presentation1 + ";");
+        Pair<Integer, Integer> digits = fractionalSecondsDigits(markerSpec);
+        int minDigits = digits.getLeft();
+        int maxDigits = digits.getRight();
+
+        StringBuilder fraction = new StringBuilder(Functions.leftPad("" + millis, 3, "0"));
+        while (fraction.length() > minDigits && fraction.charAt(fraction.length() - 1) == '0') {
+            fraction.setLength(fraction.length() - 1);
+        }
+        while (fraction.length() < minDigits) {
+            fraction.append('0');
+        }
+        if (fraction.length() > maxDigits) {
+            fraction.setLength(maxDigits);
+        }
+
+        // Grouping separators are placed by counting digits from the left
+        StringBuilder result = new StringBuilder();
+        int digit = 0;
+        for (int c : picture) {
+            if (c == '#' || (c >= format.zeroCode && c <= format.zeroCode + 9)) {
+                if (digit < fraction.length()) {
+                    result.appendCodePoint(format.zeroCode + fraction.charAt(digit) - '0');
+                }
+                digit++;
+            } else if (digit < fraction.length()) {
+                result.appendCodePoint(c);
+            }
+        }
+        for (; digit < fraction.length(); digit++) {
+            result.appendCodePoint(format.zeroCode + fraction.charAt(digit) - '0');
+        }
+        return result.toString();
     }
 
     private static String getDateTimeFragment(LocalDateTime date, Character component) {
@@ -939,17 +1102,22 @@ public class DateTimeUtils implements Serializable {
         return componentValue;
     }
 
+    // The last date in JavaScript, in milliseconds since the epoch. The first is its negative.
+    private static final long MAX_MILLIS = 8_640_000_000_000_000L;
+    // The year of that date
+    private static final int MAX_YEAR = 275_760;
+    // The largest time zone, in minutes, that can be applied to a date without overflowing a long
+    private static final long MAX_OFFSET = 150_000_000_000_000L;
+
+    private static boolean isValidMillis(long millis) {
+        return millis >= -MAX_MILLIS && millis <= MAX_MILLIS;
+    }
+
     public static Long parseDateTime(String timestamp, String picture) {
         PictureFormat formatSpec = analyseDateTimePicture(picture);
-        PictureMatcher matchSpec = generateRegex(formatSpec);
-        String fullRegex = "^";
-        for (MatcherPart part : matchSpec.parts) {
-            fullRegex += "(" + part.regex + ")";
-        }
-        fullRegex += "$";
-        Pattern pattern = Pattern.compile(fullRegex, Pattern.CASE_INSENSITIVE);
-        Matcher matcher = pattern.matcher(timestamp);
-        if (matcher.find()) {
+        PictureMatcher matchSpec = generateMatcher(formatSpec);
+        List<String> values = new TimestampMatcher(matchSpec.parts, timestamp).match();
+        if (values != null) {
             int dmA = 161;
             int dmB = 130;
             int dmC = 84;
@@ -958,16 +1126,25 @@ public class DateTimeUtils implements Serializable {
             int tmB = 47;
 
             Map<Character, Integer> components = new HashMap<>();
-            for (int i = 1; i <= matcher.groupCount(); i++) {
-                MatcherPart mpart = matchSpec.parts.get(i - 1);
+            Map<Character, Long> offsets = new HashMap<>(); // the time zones, in minutes
+            for (int i = 0; i < values.size(); i++) {
+                MatcherPart mpart = matchSpec.parts.get(i);
                 try {
-                    components.put(mpart.component, mpart.parse(matcher.group(i)));
+                    long value = mpart.parse(values.get(i));
+                    if (mpart.prefix != null) {
+                        offsets.put(mpart.component, value);
+                    } else {
+                        components.put(mpart.component, (int) value);
+                    }
                 } catch (UnsupportedOperationException e) {
-                    //do nothing
+                    // a literal, or an unknown name: the component is then present without a value
+                    if (mpart.literal == null) {
+                        components.put(mpart.component, null);
+                    }
                 }
             }
 
-            if (components.size() == 0) {
+            if (components.isEmpty() && offsets.isEmpty()) {
                 // nothing specified
                 return null;
             }
@@ -986,18 +1163,19 @@ public class DateTimeUtils implements Serializable {
             boolean dateD = !dateC && isType(dmD, mask);
 
             mask = 0;
+            // am without an hour doesn't specify anything
+            boolean onlyAm = components.get('h') == null && Integer.valueOf(0).equals(components.get('P'));
             for (char part : "PHhmsf".toCharArray()) {
                 mask <<= 1;
-                if (components.get(part) != null) {
+                if (components.get(part) != null && !(part == 'P' && onlyAm)) {
                     mask += 1;
                 }
-                ;
             }
 
             boolean timeA = isType(tmA, mask);
             boolean timeB = !timeA && isType(tmB, mask);
 
-            String dateComps = dateB ? "YB" : dateC ? "XxwF" : dateD ? "XWF" : "YMD";
+            String dateComps = dateB ? "Yd" : dateC ? "XxwF" : dateD ? "XWF" : "YMD";
             String timeComps = timeB ? "Phmsf" : "Hmsf";
             String comps = dateComps + timeComps;
 
@@ -1011,7 +1189,8 @@ public class DateTimeUtils implements Serializable {
                         components.put(part, "MDd".indexOf(part) != -1 ? 1 : 0);
                         endSpecified = true;
                     } else {
-                        components.put(part, Integer.parseInt(getDateTimeFragment(now, part)));
+                        // am/pm defaults to am, as in jsonata-js
+                        components.put(part, part == 'P' ? 0 : Integer.parseInt(getDateTimeFragment(now, part)));
                     }
                 } else {
                     startSpecified = true;
@@ -1024,6 +1203,10 @@ public class DateTimeUtils implements Serializable {
                 components.put('M', components.get('M') - 1);
             } else {
                 components.put('M', 0);
+            }
+            if (!dateC && !dateD && components.get('Y') > MAX_YEAR) {
+                // LocalDateTime can't represent some of these years
+                return null;
             }
             if (dateB) {
                 LocalDateTime firstJan = LocalDateTime.of(components.get('Y'), Month.JANUARY, 1, 0, 0);
@@ -1050,12 +1233,17 @@ public class DateTimeUtils implements Serializable {
             LocalDateTime cal = LocalDateTime.of(components.get('Y'), components.get('M') + 1, components.get('D'), components.get('H'), components.get('m'), components.get('s'),
                 components.get('f') * 1000000);
             long millis = cal.toInstant(ZoneOffset.UTC).toEpochMilli();
-            if (components.get('Z') != null) {
-                millis -= components.get('Z') * 60 * 1000;
-            } else if (components.get('z') != null) {
-                millis -= components.get('z') * 60 * 1000;
+            if (Math.abs(millis) > MAX_MILLIS) {
+                return null;
             }
-            return millis;
+            Long offset = offsets.get('Z') != null ? offsets.get('Z') : offsets.get('z');
+            if (offset == null) {
+                return millis;
+            }
+            if (Math.abs(offset) > MAX_OFFSET) {
+                return null;
+            }
+            return millis - offset * 60 * 1000;
         }
         return null;
     }
@@ -1064,93 +1252,124 @@ public class DateTimeUtils implements Serializable {
         return ((~type & mask) == 0) && (type & mask) != 0;
     }
 
-    private static PictureMatcher generateRegex(PictureFormat formatSpec) {
+    private static PictureMatcher generateMatcher(PictureFormat formatSpec) {
         PictureMatcher matcher = new PictureMatcher();
         for (final SpecPart part : formatSpec.parts) {
             MatcherPart res;
             if (part.type.equals("literal")) {
-                Pattern p = Pattern.compile("[.*+?^${}()|\\[\\]\\\\]");
-                Matcher m = p.matcher(part.value);
+                res = new MatcherPart(null) {
 
-                String regex = m.replaceAll("\\\\$0");
-                res = new MatcherPart(regex) {
-
-                    public int parse(String value) {
+                    public long parse(String value) {
                         throw new UnsupportedOperationException();
                     }
                 };
+                res.literal = canonicalize(part.value);
             } else if (part.component == 'Z' || part.component == 'z') {
-                final boolean separator = part.integerFormat.groupingSeparators.size() == 1 && part.integerFormat.regular;
-                String regex = "";
-                if (part.component == 'z') {
-                    regex = "GMT";
-                }
-                regex += "[-+][0-9]+";
-                if (separator) {
-                    regex += part.integerFormat.groupingSeparators.get(0).character + "[0-9]+";
-                }
-                res = new MatcherPart(regex) {
+                final boolean hasSeparator = part.integerFormat.groupingSeparators.size() == 1 && part.integerFormat.regular;
+                // With the 't' modifier, a UTC offset of zero is written as "Z"
+                final boolean utcMarker = part.presentation2 != null && part.presentation2 == 't';
+                res = new MatcherPart(DIGITS) {
 
-                    public int parse(String value) {
+                    public long parse(String value) {
+                        if (utcMarker && value.equalsIgnoreCase("Z")) {
+                            return 0;
+                        }
                         if (part.component == 'z') {
                             value = value.substring(3);
                         }
-                        int offsetHours = 0, offsetMinutes = 0;
-                        if (separator) {
-                            offsetHours = Integer.parseInt(value.substring(0, value.indexOf(part.integerFormat.groupingSeparators.get(0).character)));
-                            offsetMinutes = Integer.parseInt(value.substring(value.indexOf(part.integerFormat.groupingSeparators.get(0).character) + 1));
+                        // The sign applies to the whole offset, including the minutes
+                        // (and hours that parse to zero, e.g. -00:30)
+                        final int sign = value.startsWith("-") ? -1 : 1;
+                        value = value.substring(1);
+                        long offsetHours = 0, offsetMinutes = 0;
+                        if (hasSeparator) {
+                            int hoursEnd = 0;
+                            while (value.charAt(hoursEnd) >= '0' && value.charAt(hoursEnd) <= '9') {
+                                hoursEnd++;
+                            }
+                            int separatorLength = part.integerFormat.groupingSeparators.get(0).character.length();
+                            offsetHours = parseOffsetNumber(value.substring(0, hoursEnd));
+                            offsetMinutes = parseOffsetNumber(value.substring(hoursEnd + separatorLength));
+                        } else if (value.indexOf(':') != -1) {
+                            offsetHours = parseOffsetNumber(value.substring(0, value.indexOf(':')));
+                            offsetMinutes = parseOffsetNumber(value.substring(value.indexOf(':') + 1));
                         } else {
-                            int numdigits = value.length() - 1;
+                            int numdigits = value.length();
                             if (numdigits <= 2) {
-                                offsetHours = Integer.parseInt(value);
+                                offsetHours = parseOffsetNumber(value);
                             } else {
-                                offsetHours = Integer.parseInt(value.substring(0, 3));
-                                offsetMinutes = Integer.parseInt(value.substring(3));
+                                // the last two digits are the minutes: 0530 or 530
+                                offsetHours = parseOffsetNumber(value.substring(0, numdigits - 2));
+                                offsetMinutes = parseOffsetNumber(value.substring(numdigits - 2));
                             }
                         }
-                        return offsetHours * 60 + offsetMinutes;
+                        return sign * (offsetHours * 60 + offsetMinutes);
                     }
                 };
+                res.prefix = part.component == 'z' ? "GMT" : "";
+                res.utcMarker = utcMarker;
+                // If directly followed by digits, the number of digits is fixed: the minutes after
+                // a separator, or else the hours in [Z01], or the hours and minutes in [Z0001]
+                int digits = part.integerFormat.mandatoryDigits;
+                boolean fixed = part.integerFormat.parseWidth != 0;
+                if (hasSeparator) {
+                    GroupingSeparator grouping = part.integerFormat.groupingSeparators.get(0);
+                    res.separator = canonicalize(grouping.character);
+                    if (fixed) {
+                        res.setWidth(grouping.position, grouping.position);
+                    }
+                } else {
+                    // [Z0] and [Z01] write any minutes as two digits after a colon
+                    res.minutes = digits <= 2;
+                    if (fixed && (digits == 2 || digits == 4)) {
+                        res.setWidth(digits, digits);
+                    }
+                }
             } else if (part.component == 'f') {
-                res = new MatcherPart("[0-9]+") {
-                    public int parse(String value) {
-                        // return parseFloat('0.' + value.substring(0, 3)) * 1000;
-                        return Integer.parseInt(value.substring(0,3));
+                res = new MatcherPart(DIGITS) {
+                    public long parse(String value) {
+                        // A decimal fraction: 5 is 500 ms. Digits after the third are ignored.
+                        return Integer.parseInt((value + "00").substring(0, 3));
                     }
                 };
+                if (part.integerFormat != null && part.integerFormat.parseWidth != 0
+                    && part.integerFormat.primary == formats.DECIMAL) {
+                    Pair<Integer, Integer> digits = fractionalSecondsDigits(part);
+                    if (digits.getLeft().equals(digits.getRight())) {
+                        res.setWidth(digits.getLeft(), digits.getLeft());
+                    }
+                }
             } else if (part.integerFormat != null) {
-                res = generateRegex(part.component,part.integerFormat);
+                res = generateMatcher(part.component, part.integerFormat);
             } else {
-                String regex = "[a-zA-Z]+";
+                // The names are matched in any case, so [MN] and [Mn] read APRIL and april
                 final Map<String, Integer> lookup = new HashMap<>();
                 if (part.component == 'M' || part.component == 'x') {
                     for (int i = 0; i < months.length; i++) {
                         if (part.width != null && part.width.getRight() != null) {
-                            lookup.put(months[i].substring(0, part.width.getRight()), i + 1);
+                            lookup.put(abbreviate(months[i], part.width.getRight()).toLowerCase(Locale.ROOT), i + 1);
                         } else {
-                            lookup.put(months[i], i + 1);
+                            lookup.put(months[i].toLowerCase(Locale.ROOT), i + 1);
                         }
                     }
                 } else if (part.component == 'F') {
                     for (int i = 1; i < days.length; i++) {
                         if (part.width != null && part.width.getRight() != null) {
-                            lookup.put(days[i].substring(0, part.width.getRight()), i);
+                            lookup.put(abbreviate(days[i], part.width.getRight()).toLowerCase(Locale.ROOT), i);
                         } else {
-                            lookup.put(days[i], i);
+                            lookup.put(days[i].toLowerCase(Locale.ROOT), i);
                         }
                     }
                 } else if (part.component == 'P') {
                     lookup.put("am", 0);
-                    lookup.put("AM", 0);
                     lookup.put("pm", 1);
-                    lookup.put("PM", 1);
                 } else {
                     throw new JException("D3133", -1, part.component);
                 }
-                res = new MatcherPart(regex) {
+                res = new MatcherPart(LETTERS) {
 
-                    public int parse(String value) {
-                        Integer res = lookup.get(value);
+                    public long parse(String value) {
+                        Integer res = lookup.get(value.toLowerCase(Locale.ROOT));
                         if (res == null)
                             throw new UnsupportedOperationException("unknown name"); // ignored, i.e. undefined like in JS
                         return res;
@@ -1163,92 +1382,93 @@ public class DateTimeUtils implements Serializable {
         return matcher;
     }
 
-    private static MatcherPart generateRegex(char component, Format formatSpec) {
+    /**
+     * The value without the grouping separators and any ordinal suffix of a decimal picture,
+     * and with its digits in ASCII. Returns null if the picture is not decimal.
+     */
+    public static String toAsciiDigits(String value, String picture) {
+        Format format = analyseIntegerPicture(picture);
+        return format.primary == formats.DECIMAL ? toAsciiDigits(value, format) : null;
+    }
+
+    private static String toAsciiDigits(String value, Format format) {
+        if (format.ordinal) {
+            value = value.substring(0, Math.max(0, value.length() - 2)); // strip off the suffix
+        }
+        Set<String> separators = new HashSet<>();
+        for (GroupingSeparator separator : format.groupingSeparators) {
+            if (separators.add(separator.character)) {
+                value = value.replace(separator.character, "");
+            }
+        }
+        StringBuilder digits = new StringBuilder();
+        value.codePoints().forEach(c -> digits.appendCodePoint(
+            c >= format.zeroCode && c <= format.zeroCode + 9 ? c - format.zeroCode + '0' : c));
+        return digits.toString();
+    }
+
+    private static String abbreviate(String name, int maxWidth) {
+        return name.length() > maxWidth ? name.substring(0, maxWidth) : name;
+    }
+
+    /**
+     * The hours or minutes of a time zone. Numbers too large to be used are limited to one that is above
+     * MAX_OFFSET, but doesn't overflow when the hours are converted to minutes.
+     */
+    private static long parseOffsetNumber(String digits) {
+        return (long) Math.min(Double.parseDouble(digits), 1e15);
+    }
+
+    private static MatcherPart generateMatcher(char component, Format formatSpec) {
         MatcherPart matcher;
         final boolean isUpper = formatSpec.case_type == tcase.UPPER;
         switch (formatSpec.primary) {
             case LETTERS: {
-                String regex = isUpper ? "[A-Z]+" : "[a-z]+";
-                matcher = new MatcherPart(regex) {
+                matcher = new MatcherPart(LETTERS) {
 
-                    public int parse(String value) {
-                        return lettersToDecimal(value, isUpper ? 'A' : 'a');
+                    public long parse(String value) {
+                        return (int) lettersToDouble(value, isUpper ? 'A' : 'a');
                     }
                 };
                 break;
             }
             case ROMAN: {
-                String regex = isUpper ? "[MDCLXVI]+" : "[mdclxvi]+";
-                matcher = new MatcherPart(regex) {
+                matcher = new MatcherPart(ROMAN_DIGITS) {
 
-                    public int parse(String value) {
+                    public long parse(String value) {
                         return romanToDecimal(isUpper ? value : value.toUpperCase(Locale.ROOT));
                     }
                 };
                 break;
             }
             case WORDS: {
-                Set<String> words = new HashSet<>();
-                words.addAll(wordValues.keySet());
-                words.add("and");
-                words.add("[\\-, ]");
-                String regex = "(?:" + String.join("|", words.toArray(new String[words.size()])) + ")+";
-                matcher = new MatcherPart(regex) {
+                matcher = new MatcherPart(null) {
 
-                    public int parse(String value) {
+                    public long parse(String value) {
                         return wordsToNumber(value.toLowerCase(Locale.ROOT));
                     }
                 };
+                matcher.words = true;
                 break;
             }
             case DECIMAL: {
-                String regex = "[0-9]+";
-                switch(component) {
-                  case 'Y': {
-                    regex = "[0-9]{2,4}";
-                    break;
-                  }
-                  case 'M': //
-                  case 'D': //
-                  case 'H': //
-                  case 'h': //
-                  case 'm': //
-                  case 's': {
-                    regex = "[0-9]{1,2}";
-                    break;
-                  }
-                  default: {
-                    break;
-                  }
-                    
-                }
-                if (formatSpec.ordinal) {
-                    regex += "(?:th|st|nd|rd)";
-                }
-                matcher = new MatcherPart(regex) {
+                matcher = new MatcherPart(DIGITS) {
 
-                    public int parse(String value) {
-                        String digits = value;
-                        if (formatSpec.ordinal) {
-                            digits = value.substring(0, value.length() - 2);
-                        }
-                        if (formatSpec.regular) {
-                            digits = String.join("", digits.split(","));
-                        } else {
-                            for (GroupingSeparator sep : formatSpec.groupingSeparators) {
-                                digits = String.join("", digits.split(sep.character));
-                            }
-                        }
-                        if (formatSpec.zeroCode != 0x30) {
-                            char[] chars = digits.toCharArray();
-                            for (int i = 0; i < chars.length; i++) {
-                                chars[i] = (char) (chars[i] - formatSpec.zeroCode + 0x30);
-                            }
-                            digits = new String(chars);
-                        }
-                        return Integer.parseInt(digits);
+                    public long parse(String value) {
+                        // a number too large for an int gives Integer.MAX_VALUE
+                        return (int) Double.parseDouble(toAsciiDigits(value, formatSpec));
                     }
                 };
+                if (formatSpec.parseWidth >= 2) {
+                    // not for a single digit, so that [Y][M][D] reads 20181123
+                    matcher.setWidth(formatSpec.parseWidth, formatSpec.parseWidth);
+                } else if (component == 'Y') {
+                    matcher.setWidth(2, Math.max(4, formatSpec.mandatoryDigits));
+                } else if ("MDHhms".indexOf(component) != -1) {
+                    // [M001] is written with leading zeros
+                    matcher.setWidth(1, Math.max(2, formatSpec.mandatoryDigits));
+                }
+                matcher.ordinal = formatSpec.ordinal;
                 break;
             }
             case SEQUENCE:
@@ -1268,20 +1488,333 @@ public class DateTimeUtils implements Serializable {
         return decimal;
     }
 
+    /**
+     * double version of above, for numbers of any size
+     */
+    public static double lettersToDouble(String letters, char aChar) {
+        double decimal = 0;
+        char[] chars = letters.toCharArray();
+        for (int i = 0; i < chars.length; i++) {
+            decimal += (chars[chars.length - i - 1] - aChar + 1) * Math.pow(26, i);
+        }
+        return decimal;
+    }
+
     private static class PictureMatcher {
 
         Vector<MatcherPart> parts = new Vector<>();
     }
 
+    private static final String DIGITS = "0123456789";
+    private static final String LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    private static final String ROMAN_DIGITS = "MDCLXVI";
+
+    /**
+     * Matches one part of a picture: a literal, a number in words, or a run of characters.
+     * All text is in the form returned by canonicalize.
+     */
     private static abstract class MatcherPart {
 
-        String regex;
-        char component;
+        Character component;
+        String literal;            // the exact text, or null
+        boolean words = false;     // a number in words
+        final String chars;        // otherwise, the characters of the run
+        int minWidth = 1;          // the least and most characters of the run
+        int maxWidth = Integer.MAX_VALUE;
+        boolean ordinal = false;   // the run is followed by th, st, nd or rd
+        // Only for a time zone
+        String prefix;             // the text before the sign, or null if this is not a time zone
+        String separator;          // between the hours and the minutes, or null
+        boolean minutes = false;   // the run can be followed by a colon and two digits
+        boolean utcMarker = false; // "Z" also matches
 
-        public abstract int parse(String value);
+        public abstract long parse(String value);
 
-        public MatcherPart(String regex) {
-            this.regex = regex;
+        MatcherPart(String chars) {
+            this.chars = chars;
+        }
+
+        void setWidth(int min, int max) {
+            minWidth = min;
+            maxWidth = max;
+        }
+    }
+
+    /**
+     * Converts text to the form used to compare it in any case, like jsonata-js: each character in upper case,
+     * unless that would make a non-ASCII character ASCII. The length doesn't change.
+     */
+    private static String canonicalize(String text) {
+        char[] chars = text.toCharArray();
+        for (int i = 0; i < chars.length; i++) {
+            char upper = Character.toUpperCase(chars[i]);
+            if (chars[i] < 128 || upper >= 128) {
+                chars[i] = upper;
+            }
+        }
+        return new String(chars);
+    }
+
+    // The words that a number can be made of, in the order that they are tried: the longest words first,
+    // so that "fourth" is not read as "four", whatever follows it
+    private static final List<String> NUMBER_WORDS = createNumberWords();
+
+    private static List<String> createNumberWords() {
+        List<String> words = new ArrayList<>(wordValues.keySet());
+        words.add("and");
+        words.sort(Comparator.comparingInt(String::length).reversed().thenComparing(Comparator.naturalOrder()));
+        words.addAll(List.of("-", ",", " "));
+        return words.stream().map(DateTimeUtils::canonicalize).collect(Collectors.toList());
+    }
+
+    /**
+     * Finds the text matching each part of a picture. It finds the same match as a regex made by concatenating
+     * the parts: each part takes as much as it can, then less until the rest of the timestamp matches.
+     * A regex can take a very long time to find that a timestamp doesn't match. This records what has failed, so
+     * that the time taken is proportional to the length of the timestamp times the number of parts.
+     */
+    private static class TimestampMatcher {
+
+        // The largest length times number of parts, as in the jsonata-js reference
+        private static final int MAX_MATCH_SIZE = 1_000_000;
+
+        private final List<MatcherPart> parts;
+        private final String timestamp;
+        private final String text;
+        private final int length;
+        private final Map<String, int[]> runEnds = new HashMap<>();
+        private final Map<String, boolean[]> occurrences = new HashMap<>();
+
+        TimestampMatcher(List<MatcherPart> parts, String timestamp) {
+            this.parts = parts;
+            this.timestamp = timestamp;
+            this.text = canonicalize(timestamp);
+            this.length = text.length();
+        }
+
+        /**
+         * Returns the text of each part, or null if the timestamp doesn't match
+         */
+        List<String> match() {
+            int count = parts.size();
+            // Each part matches at least one character
+            if (count == 0 || count > length || (long) count * (length + 1) > MAX_MATCH_SIZE) {
+                return null;
+            }
+            List<Cursor> cursors = new ArrayList<>();
+            for (MatcherPart part : parts) {
+                cursors.add(new Cursor(part));
+            }
+            int index = 0;
+            cursors.get(0).start(0);
+            while (index >= 0) {
+                Cursor cursor = cursors.get(index);
+                int end = cursor.next();
+                if (end == -1) {
+                    cursor.failed[cursor.start] = true;
+                    index--;
+                } else if (index == count - 1) {
+                    if (end == length) {
+                        List<String> values = new ArrayList<>();
+                        for (int i = 0; i < count; i++) {
+                            int to = i == count - 1 ? length : cursors.get(i + 1).start;
+                            values.add(timestamp.substring(cursors.get(i).start, to));
+                        }
+                        return values;
+                    }
+                } else if (!cursors.get(index + 1).failed[end]) {
+                    index++;
+                    cursors.get(index).start(end);
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Steps through the positions where a part can end, in the order that a regex would try them
+         */
+        private class Cursor {
+
+            private final MatcherPart part;
+            private final int[] ends;             // for each position, where the run of characters there ends
+            private final boolean[] literals;     // the positions where the literal occurs
+            private final boolean[] visited;      // the positions reached by a number in words
+            private final int[] untried;          // links to the closest position before that has not been tried
+            final boolean[] failed = new boolean[length + 1]; // the start positions that can't match
+            int start;
+            private final ArrayList<Integer> first = new ArrayList<>(); // the ends to try first, in reverse
+            private int low, high;                // then the ends from high down to low
+
+            Cursor(MatcherPart part) {
+                this.part = part;
+                literals = part.literal == null ? null
+                    : occurrences.computeIfAbsent(part.literal, TimestampMatcher.this::findOccurrences);
+                visited = part.words ? new boolean[length + 1] : null;
+                ends = part.chars == null ? null : runEnds.computeIfAbsent(part.chars, TimestampMatcher.this::findRunEnds);
+                untried = part.chars == null || part.ordinal || part.minWidth == part.maxWidth ? null : new int[length + 1];
+                if (untried != null) {
+                    for (int i = 0; i <= length; i++) {
+                        untried[i] = i;
+                    }
+                }
+            }
+
+            void start(int pos) {
+                start = pos;
+                first.clear();
+                low = 1;
+                high = 0;
+                if (part.literal != null) {
+                    if (literals[pos]) {
+                        first.add(pos + part.literal.length());
+                    }
+                } else if (part.words) {
+                    findWords();
+                } else {
+                    findRun(pos);
+                }
+            }
+
+            int next() {
+                if (!first.isEmpty()) {
+                    return first.remove(first.size() - 1);
+                }
+                if (high < low) {
+                    return -1;
+                }
+                // Going back to this part means that this end has failed, so it's not tried again
+                int end = high;
+                untried[end] = end - 1;
+                high = findUntried(end);
+                return end;
+            }
+
+            private int findUntried(int pos) {
+                while (untried[pos] != pos) {
+                    untried[pos] = untried[untried[pos]];
+                    pos = untried[pos];
+                }
+                return pos;
+            }
+
+            private void findRun(int from) {
+                if (part.prefix != null) {
+                    if (part.utcMarker && text.startsWith("Z", from)) {
+                        first.add(from + 1);
+                        return;
+                    }
+                    if (!text.startsWith(part.prefix, from)) {
+                        return;
+                    }
+                    from += part.prefix.length();
+                    if (!text.startsWith("-", from) && !text.startsWith("+", from)) {
+                        return;
+                    }
+                    from++;
+                    if (part.separator != null) {
+                        int hoursEnd = ends[from];
+                        if (hoursEnd == from || !text.startsWith(part.separator, hoursEnd)) {
+                            return;
+                        }
+                        from = hoursEnd + part.separator.length();
+                    }
+                }
+                int width = ends[from] - from;
+                if (width < part.minWidth) {
+                    return;
+                }
+                if (part.ordinal) {
+                    int end = from + width;
+                    if (width <= part.maxWidth && end + 2 <= length
+                        && List.of("TH", "ST", "ND", "RD").contains(text.substring(end, end + 2))) {
+                        first.add(end + 2);
+                    }
+                    return;
+                }
+                int end = from + Math.min(width, part.maxWidth);
+                if (part.minWidth == part.maxWidth) {
+                    first.add(end);
+                } else {
+                    low = from + part.minWidth;
+                    high = findUntried(end);
+                }
+                if (part.minutes && text.startsWith(":", end) && ends[end + 1] >= end + 3) {
+                    // The minutes are tried before the hours on their own
+                    first.add(end + 3);
+                }
+            }
+
+            /**
+             * Finds where a number in words can end. Each position is only continued from once, as the ends
+             * found from there have already failed after that.
+             */
+            private void findWords() {
+                if (visited[start]) {
+                    return;
+                }
+                ArrayList<int[]> path = new ArrayList<>(); // positions, and the next word to try there
+                path.add(new int[] {start, 0});
+                while (!path.isEmpty()) {
+                    int[] top = path.get(path.size() - 1);
+                    if (top[1] == NUMBER_WORDS.size()) {
+                        path.remove(path.size() - 1);
+                        if (!path.isEmpty()) {
+                            first.add(top[0]);
+                        }
+                        continue;
+                    }
+                    String word = NUMBER_WORDS.get(top[1]++);
+                    int end = top[0] + word.length();
+                    if (text.startsWith(word, top[0]) && !visited[end]) {
+                        visited[end] = true;
+                        path.add(new int[] {end, 0});
+                    }
+                }
+                Collections.reverse(first);
+            }
+        }
+
+        private int[] findRunEnds(String chars) {
+            int[] ends = new int[length + 1];
+            ends[length] = length;
+            for (int i = length - 1; i >= 0; i--) {
+                ends[i] = chars.indexOf(text.charAt(i)) == -1 ? i : ends[i + 1];
+            }
+            return ends;
+        }
+
+        /**
+         * Finds the positions where the literal occurs in a single pass (Knuth-Morris-Pratt)
+         */
+        private boolean[] findOccurrences(String literal) {
+            boolean[] found = new boolean[length + 1];
+            if (literal.length() > length) {
+                return found;
+            }
+            // For each prefix of the literal, the length of its longest proper prefix that is also a suffix of it
+            int[] overlap = new int[literal.length()];
+            for (int i = 1, matched = 0; i < literal.length(); i++) {
+                while (matched > 0 && literal.charAt(i) != literal.charAt(matched)) {
+                    matched = overlap[matched - 1];
+                }
+                if (literal.charAt(i) == literal.charAt(matched)) {
+                    matched++;
+                }
+                overlap[i] = matched;
+            }
+            for (int i = 0, matched = 0; i < length; i++) {
+                while (matched > 0 && text.charAt(i) != literal.charAt(matched)) {
+                    matched = overlap[matched - 1];
+                }
+                if (text.charAt(i) == literal.charAt(matched)) {
+                    matched++;
+                }
+                if (matched == literal.length()) {
+                    found[i + 1 - matched] = true;
+                    matched = overlap[matched - 1];
+                }
+            }
+            return found;
         }
     }
 

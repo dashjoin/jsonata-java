@@ -32,7 +32,6 @@ import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -53,7 +52,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.Set;
-import java.util.TimeZone;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.function.Function;
@@ -615,21 +613,11 @@ public class Functions {
         String strData = Objects.requireNonNull(str);
         int strLen = strData.codePointCount(0, strData.length());
 
-        String padData = Objects.requireNonNull(padStr);
-        int padLen = padData.codePointCount(0, padData.length());
-
-        if (padLen == 0) {
-            padStr = " ";
-        }
         final int pads = size - strLen;
         if (pads <= 0) {
             return str;
         }
-        String padding = "";
-        for (int i = 0; i < pads + 1; i++) {
-            padding += padStr;
-        }
-        return substr(padding, 0, pads).concat(str);
+        return padding(pads, padStr).concat(str);
     }
 
     // Source: Jsonata4Java PadFunction
@@ -644,21 +632,26 @@ public class Functions {
         String strData = Objects.requireNonNull(str);
         int strLen = strData.codePointCount(0, strData.length());
 
-        String padData = Objects.requireNonNull(padStr);
-        int padLen = padData.codePointCount(0, padData.length());
-
-        if (padLen == 0) {
-            padStr = " ";
-        }
         final int pads = size - strLen;
         if (pads <= 0) {
             return str;
         }
-        String padding = "";
-        for (int i = 0; i < pads + 1; i++) {
-            padding += padStr;
+        return str.concat(padding(pads, padStr));
+    }
+
+    /**
+     * Repeats the padding to a length of size characters (code points)
+     */
+    private static String padding(int size, String padStr) {
+        if (padStr.isEmpty()) {
+            padStr = " ";
         }
-        return str.concat(substr(padding, 0, pads));
+        int padLen = padStr.codePointCount(0, padStr.length());
+        if (Character.isSurrogatePair(padStr.charAt(padStr.length() - 1), padStr.charAt(0))) {
+            padLen--; // the end of each copy and the start of the next form one character
+        }
+        int copies = (size - 1) / padLen + 1;
+        return substr(padStr.repeat(copies), 0, size);
     }
 
     static class RegexpMatch {
@@ -2378,11 +2371,6 @@ public class Functions {
           // a missing month or day defaults to 01
           if (timestamp.matches(ISO_8601_REGEX))
             timestamp = timestamp.replaceFirst("^(\\d{4})(?=T|$)", "$1-01").replaceFirst("^(\\d{4}-\\d{2})(?=T|$)", "$1-01");
-          if (/*StringUtils.*/isNumeric(timestamp)) {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy");
-            sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
-            return sdf.parse(timestamp).getTime();
-          }
           try {
             int len = timestamp.length();
             if (len > 5)
@@ -2438,7 +2426,9 @@ public class Functions {
             return null;
         }
 
-        return DateTimeUtils.formatDateTime(millis.longValue(), picture, timezone);
+        // A number too large for a long is out of range: don't let longValue wrap it around to a valid date
+        long value = Math.abs(millis.doubleValue()) >= 0x1p63 ? Long.MAX_VALUE : millis.longValue();
+        return DateTimeUtils.formatDateTime(value, picture, timezone);
     }
 
     /**
@@ -2452,8 +2442,15 @@ public class Functions {
         if (value == null) {
             return null;
         }
+        if (value instanceof Long)
+            return DateTimeUtils.formatInteger(value.longValue(), picture); // may not be exact as a double
+        double d = value.doubleValue();
+        if (Double.isInfinite(d) && value instanceof BigInteger)
+            return DateTimeUtils.formatInteger((BigInteger) value, picture); // too large for a double
+        if (Math.abs(d) >= 0x1p63 && !Double.isInfinite(d))
+            return DateTimeUtils.formatInteger(BigDecimal.valueOf(d).toBigInteger(), picture); // too large for a long
         long l = value.longValue();
-        if (value.doubleValue() < l)
+        if (d < l)
             l--; // round down (Math.floor), longValue truncates
         return DateTimeUtils.formatInteger(l, picture);
     }
@@ -2481,27 +2478,27 @@ public class Functions {
         if (picture != null) {
           if (picture.equals("#"))
             throw new JException("D3130", -1, picture);
-          boolean ordinal = picture.endsWith(";o");
-          if (ordinal)
-            picture = picture.substring(0, picture.length()-2);
+          String fullPicture = picture;
+          int semicolon = picture.lastIndexOf(';');
+          if (semicolon != -1)
+            picture = picture.substring(0, semicolon); // without the modifier, such as ";o" or ";o(-er)"
           if (picture.equals("a"))
-            return DateTimeUtils.lettersToDecimal(value, 'a');
+            return Utils.convertNumber(DateTimeUtils.lettersToDouble(value, 'a'));
           if (picture.equals("A"))
-            return DateTimeUtils.lettersToDecimal(value, 'A');
+            return Utils.convertNumber(DateTimeUtils.lettersToDouble(value, 'A'));
           if (picture.equals("i"))
             return DateTimeUtils.romanToDecimal(value.toUpperCase(Locale.ROOT));
           if (picture.equals("I"))
             return DateTimeUtils.romanToDecimal(value);
-          if (picture.equals("w"))
-            return DateTimeUtils.wordsToLong(value);
-          if (picture.equals("W") || picture.equals("wW") || picture.equals("Ww"))
-            return DateTimeUtils.wordsToLong(value.toLowerCase(Locale.ROOT));
-          if (picture.indexOf(':') >= 0) {
-            value = value.replace(':', ',');
-            picture = picture.replace(':', ',');
+          if (picture.equals("w") || picture.equals("W") || picture.equals("wW") || picture.equals("Ww"))
+            return Utils.convertNumber(DateTimeUtils.wordsToDouble(value.toLowerCase(Locale.ROOT)));
+          String digits = DateTimeUtils.toAsciiDigits(value, fullPicture);
+          if (digits != null) {
+            // the separators of the picture have been removed.
+            // DecimalFormat doesn't accept leading spaces or a plus sign
+            value = DateTimeUtils.normalizeSpaces(digits).replaceFirst("^\\s*(?:\\+(?=[0-9]))?", "");
+            picture = "0";
           }
-          if (ordinal && value.length() >= 2)
-            value = value.substring(0, value.length()-2); // strip off the suffix
           picture = picture.replaceAll("[1-9]", "0"); // DecimalFormat only knows 0 as a digit
         }
         
