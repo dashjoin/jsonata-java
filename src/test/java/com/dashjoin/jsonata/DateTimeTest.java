@@ -358,4 +358,25 @@ public class DateTimeTest {
         // an invalid picture is still an error
         Assertions.assertThrows(JException.class, () -> Jsonata.jsonata("$fromMillis(1e20, '[q]')").evaluate(null));
     }
+
+    @Test
+    public void toMillisYearOutOfRange() {
+        String[][] cases = {
+            {"275761", "[Y000000]"},
+            {"300000000", "[Y000000000]"},
+            {"999999999", "[Y000000000]"},
+            {"1000000000", "[Y0000000000]"},
+            {"99999999999", "[Y00000000000]"},
+            {"1000000000-02", "[Y0000000000]-[M01]"},
+            {"999999999-082", "[Y000000000]-[d001]"},
+            {"1000000000-082", "[Y0000000000]-[d001]"},
+            {"one trillion", "[Yw]"},
+            {"four billion, two hundred and ninety-four million, nine hundred and sixty-nine thousand, three hundred and fourteen", "[Yw]"}};
+        for (String[] c : cases) {
+            Assertions.assertNull(toMillis(c[0], c[1]), c[0]);
+        }
+        Assertions.assertEquals(8639977881600000L, toMillis("275760", "[Y000000]"));
+        Assertions.assertEquals(8639977881600000L, toMillis("275760-001", "[Y000000]-[d001]"));
+        Assertions.assertEquals(1514764800000L, toMillis("two thousand and eighteen", "[Yw]"));
+    }
 }

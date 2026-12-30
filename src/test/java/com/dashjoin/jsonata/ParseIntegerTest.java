@@ -121,4 +121,12 @@ public class ParseIntegerTest {
             assertEquals(c[2], jsonata("$formatInteger(" + c[0] + ", '" + c[1] + "')").evaluate(null), c[0] + " " + c[1]);
         }
     }
+
+    @Test
+    public void formatIntegerExactLong() {
+        for (long value : new long[] {Long.MAX_VALUE, Long.MIN_VALUE, Long.MAX_VALUE - 1, Long.MIN_VALUE + 1,
+            9007199254740993L, -9007199254740993L, 0}) {
+            assertEquals("" + value, jsonata("$formatInteger(x, '0')").evaluate(of("x", value)));
+        }
+    }
 }

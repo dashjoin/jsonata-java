@@ -200,27 +200,11 @@ public class DateTimeUtils implements Serializable {
         return text.replaceAll("[\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]", " ");
     }
 
+    /**
+     * The value of a number in words. A number too large for an int gives Integer.MAX_VALUE.
+     */
     public static int wordsToNumber(String text) {
-        String[] parts = normalizeSpaces(text).split(",\\s|\\sand\\s|[\\s\\-]");
-        Integer[] values = new Integer[parts.length];
-        for (int i = 0; i < parts.length; i++) {
-            values[i] = wordValues.get(parts[i]);
-        }
-        Stack<Integer> segs = new Stack<>();
-        segs.push(0);
-        for (Integer value : values) {
-            if (value < 100) {
-                Integer top = segs.pop();
-                if (top >= 1000) {
-                    segs.push(top);
-                    top = 0;
-                }
-                segs.push(top + value);
-            } else {
-                segs.push(segs.pop() * value);
-            }
-        }
-        return segs.stream().mapToInt(i -> i.intValue()).sum();
+        return (int) wordsToDouble(text);
     }
 
     /**
@@ -1077,6 +1061,8 @@ public class DateTimeUtils implements Serializable {
 
     // The last date in JavaScript, in milliseconds since the epoch. The first is its negative.
     private static final long MAX_MILLIS = 8_640_000_000_000_000L;
+    // The year of that date
+    private static final int MAX_YEAR = 275_760;
 
     private static boolean isValidMillis(long millis) {
         return millis >= -MAX_MILLIS && millis <= MAX_MILLIS;
@@ -1166,6 +1152,10 @@ public class DateTimeUtils implements Serializable {
                 components.put('M', components.get('M') - 1);
             } else {
                 components.put('M', 0);
+            }
+            if (!dateC && !dateD && components.get('Y') > MAX_YEAR) {
+                // LocalDateTime can't represent some of these years
+                return null;
             }
             if (dateB) {
                 LocalDateTime firstJan = LocalDateTime.of(components.get('Y'), Month.JANUARY, 1, 0, 0);
@@ -1404,7 +1394,8 @@ public class DateTimeUtils implements Serializable {
                 matcher = new MatcherPart(DIGITS) {
 
                     public int parse(String value) {
-                        return Integer.parseInt(toAsciiDigits(value, formatSpec));
+                        // a number too large for an int gives Integer.MAX_VALUE
+                        return (int) Double.parseDouble(toAsciiDigits(value, formatSpec));
                     }
                 };
                 if (formatSpec.parseWidth >= 2) {

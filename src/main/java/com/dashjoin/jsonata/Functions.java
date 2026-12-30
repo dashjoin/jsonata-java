@@ -2445,6 +2445,8 @@ public class Functions {
         if (value == null) {
             return null;
         }
+        if (value instanceof Long)
+            return DateTimeUtils.formatInteger(value.longValue(), picture); // may not be exact as a double
         double d = value.doubleValue();
         if (Math.abs(d) >= 0x1p63 && !Double.isInfinite(d))
             return DateTimeUtils.formatInteger(BigDecimal.valueOf(d).toBigInteger(), picture); // too large for a long
