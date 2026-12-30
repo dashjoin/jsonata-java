@@ -193,8 +193,15 @@ public class DateTimeUtils implements Serializable {
         }
     }
 
+    /**
+     * Replaces the whitespace that \s only matches in JavaScript, such as a non-breaking space, by a space
+     */
+    public static String normalizeSpaces(String text) {
+        return text.replaceAll("[\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]", " ");
+    }
+
     public static int wordsToNumber(String text) {
-        String[] parts = text.split(",\\s|\\sand\\s|[\\s\\-]");
+        String[] parts = normalizeSpaces(text).split(",\\s|\\sand\\s|[\\s\\-]");
         Integer[] values = new Integer[parts.length];
         for (int i = 0; i < parts.length; i++) {
             values[i] = wordValues.get(parts[i]);
@@ -220,7 +227,7 @@ public class DateTimeUtils implements Serializable {
      * double version of above, for numbers of any size
      */
     public static double wordsToDouble(String text) {
-      String[] parts = text.split(",\\s|\\sand\\s|[\\s\\-]");
+      String[] parts = normalizeSpaces(text).split(",\\s|\\sand\\s|[\\s\\-]");
       Long[] values = new Long[parts.length];
       for (int i = 0; i < parts.length; i++) {
           values[i] = wordValuesLong.get(parts[i]);
@@ -702,7 +709,7 @@ public class DateTimeUtils implements Serializable {
                     throw new JException("D3135", -1);
                 }
                 String marker = picture.substring(start + 1, pos);
-                marker = String.join("", marker.split("\\s+"));
+                marker = String.join("", normalizeSpaces(marker).split("\\s+"));
                 if (marker.isEmpty()) {
                     throw new JException("D3132", -1, "");
                 }
@@ -849,7 +856,7 @@ public class DateTimeUtils implements Serializable {
             formatSpec = analyseDateTimePicture(picture);
         }
 
-        int offsetMillis = (60 * offsetHours + offsetMinutes) * 60 * 1000;
+        long offsetMillis = (60L * offsetHours + offsetMinutes) * 60 * 1000;
         LocalDateTime dateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis + offsetMillis), ZoneOffset.UTC);
         String result = "";
         for (SpecPart part : formatSpec.parts) {
@@ -1181,9 +1188,9 @@ public class DateTimeUtils implements Serializable {
                 return null;
             }
             if (components.get('Z') != null) {
-                millis -= components.get('Z') * 60 * 1000;
+                millis -= components.get('Z') * 60L * 1000;
             } else if (components.get('z') != null) {
-                millis -= components.get('z') * 60 * 1000;
+                millis -= components.get('z') * 60L * 1000;
             }
             return millis;
         }

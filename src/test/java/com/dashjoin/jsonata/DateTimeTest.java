@@ -326,4 +326,21 @@ public class DateTimeTest {
         Assertions.assertEquals("01", Jsonata.jsonata("$fromMillis(0, '[D,0002]')").evaluate(null));
         Assertions.assertEquals("01", Jsonata.jsonata("$fromMillis(0, '[D,\u0662]')").evaluate(null));
     }
+
+    @Test
+    public void unicodeSpaces() {
+        for (String space : new String[] {" ", "\t", "\u00a0", "\u2009", "\u3000", "\ufeff"}) {
+            Assertions.assertEquals("23", Jsonata.jsonata("$fromMillis(1521801216617, '[" + space + "D01" + space + "]')").evaluate(null));
+            Assertions.assertEquals(1514764800000L, toMillis("2018", "[Y" + space + "]"));
+            Assertions.assertEquals(12, Jsonata.jsonata("$parseInteger('" + space + "12', '0')").evaluate(null));
+            Assertions.assertEquals(121, Jsonata.jsonata("$parseInteger('one" + space + "hundred" + space + "and" + space + "twenty-one', 'w')").evaluate(null));
+        }
+        Assertions.assertEquals(1234, Jsonata.jsonata("$parseInteger('1\u00a0234', '#\u00a0##0')").evaluate(null));
+    }
+
+    @Test
+    public void largeOffsets() {
+        Assertions.assertEquals(1512615600000L, toMillis("2018-01-01 +597:00", "[Y]-[M]-[D] [Z]"));
+        Assertions.assertEquals(1518033600000L, toMillis("2018-01-01 GMT-908:00", "[Y]-[M]-[D] [z]"));
+    }
 }

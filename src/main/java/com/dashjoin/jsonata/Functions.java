@@ -2495,7 +2495,7 @@ public class Functions {
           if (digits != null) {
             // the separators of the picture have been removed.
             // DecimalFormat doesn't accept leading spaces or a plus sign
-            value = digits.replaceFirst("^\\s*(?:\\+(?=[0-9]))?", "");
+            value = DateTimeUtils.normalizeSpaces(digits).replaceFirst("^\\s*(?:\\+(?=[0-9]))?", "");
             picture = "0";
           }
           picture = picture.replaceAll("[1-9]", "0"); // DecimalFormat only knows 0 as a digit
