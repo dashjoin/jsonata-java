@@ -1,5 +1,6 @@
 package com.dashjoin.jsonata;
 
+import java.time.Duration;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -225,4 +226,41 @@ public class DateTimeTest {
     Assertions.assertEquals(1368662400000L, toMillis("SixteenthMay 2013", "[DWwo][MNn] [Y]"));
     Assertions.assertEquals(1709164800000L, toMillis("sixtiethday 2024", "[dwo]day [Y]"));
   }
+
+    @Test
+    public void widthModifierLimit() {
+        for (String expression : new String[] {
+            "$fromMillis(0, '[Y,101]')", "$fromMillis(0, '[Y,600000000]')",
+            "$fromMillis(0, '[MNn,3-99999999999]')", "$fromMillis(0, '[f,1-0101]')",
+            "$toMillis('2018', '[Y,1-101]')"}) {
+            JException e = Assertions.assertThrows(JException.class, () -> Jsonata.jsonata(expression).evaluate(null), expression);
+            Assertions.assertEquals("D3142", e.getError());
+        }
+        Assertions.assertEquals(100, Jsonata.jsonata("$length($fromMillis(0, '[D,0100]'))").evaluate(null));
+    }
+
+    // These took a time proportional to the square of the length, or worse
+    @Test
+    public void toMillisLongText() {
+        String ones = "1".repeat(100000);
+        String[][] cases = {
+            {ones + "x", "[f1][f1]"},
+            {"1".repeat(75) + "x", "[f1]".repeat(7)},
+            {"a".repeat(70) + "1", "[MNn]".repeat(7)},
+            {"one".repeat(40) + "x", "[Dw]".repeat(12)},
+            {ones + ones + "x", "[f1]" + ones},
+            {"1x", "[Y" + "0.".repeat(100000) + "]"}};
+        Assertions.assertTimeout(Duration.ofSeconds(5), () -> {
+            for (String[] c : cases) {
+                Assertions.assertEquals(null, Jsonata.jsonata("$toMillis('" + c[0] + "', '" + c[1] + "')").evaluate(null));
+            }
+            Assertions.assertEquals(200000, Jsonata.jsonata("$length($pad('', 200000, '0.'))").evaluate(null));
+        });
+    }
+
+    @Test
+    public void toMillisLiteralInAnyCase() {
+        Assertions.assertEquals(1514764800000L, Jsonata.jsonata("$toMillis('\u00e92018', '\u00c9[Y0001]')").evaluate(null));
+        Assertions.assertEquals(null, Jsonata.jsonata("$toMillis('\u017f2018', 's[Y0001]')").evaluate(null));
+    }
 }

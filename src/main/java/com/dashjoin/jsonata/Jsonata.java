@@ -2596,6 +2596,7 @@ public class Jsonata {
         put("D3139", "The $single() function expected exactly 1 matching result.  Instead it matched 0.");
         put("D3140", "Malformed URL passed to ${{{functionName}}}(): {{value}}");
         put("D3141", "{{{message}}}");
+        put("D3142", "A width modifier in a date/time picture string cannot be greater than 100: {{value}}");
      }};
  
      /**

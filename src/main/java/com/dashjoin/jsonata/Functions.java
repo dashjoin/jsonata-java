@@ -625,11 +625,11 @@ public class Functions {
         if (pads <= 0) {
             return str;
         }
-        String padding = "";
+        StringBuilder padding = new StringBuilder();
         for (int i = 0; i < pads + 1; i++) {
-            padding += padStr;
+            padding.append(padStr);
         }
-        return substr(padding, 0, pads).concat(str);
+        return substr(padding.toString(), 0, pads).concat(str);
     }
 
     // Source: Jsonata4Java PadFunction
@@ -654,11 +654,11 @@ public class Functions {
         if (pads <= 0) {
             return str;
         }
-        String padding = "";
+        StringBuilder padding = new StringBuilder();
         for (int i = 0; i < pads + 1; i++) {
-            padding += padStr;
+            padding.append(padStr);
         }
-        return str.concat(substr(padding, 0, pads));
+        return str.concat(substr(padding.toString(), 0, pads));
     }
 
     static class RegexpMatch {
