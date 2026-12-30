@@ -613,21 +613,11 @@ public class Functions {
         String strData = Objects.requireNonNull(str);
         int strLen = strData.codePointCount(0, strData.length());
 
-        String padData = Objects.requireNonNull(padStr);
-        int padLen = padData.codePointCount(0, padData.length());
-
-        if (padLen == 0) {
-            padStr = " ";
-        }
         final int pads = size - strLen;
         if (pads <= 0) {
             return str;
         }
-        StringBuilder padding = new StringBuilder();
-        for (int i = 0; i < pads + 1; i++) {
-            padding.append(padStr);
-        }
-        return substr(padding.toString(), 0, pads).concat(str);
+        return padding(pads, padStr).concat(str);
     }
 
     // Source: Jsonata4Java PadFunction
@@ -642,21 +632,23 @@ public class Functions {
         String strData = Objects.requireNonNull(str);
         int strLen = strData.codePointCount(0, strData.length());
 
-        String padData = Objects.requireNonNull(padStr);
-        int padLen = padData.codePointCount(0, padData.length());
-
-        if (padLen == 0) {
-            padStr = " ";
-        }
         final int pads = size - strLen;
         if (pads <= 0) {
             return str;
         }
-        StringBuilder padding = new StringBuilder();
-        for (int i = 0; i < pads + 1; i++) {
-            padding.append(padStr);
+        return str.concat(padding(pads, padStr));
+    }
+
+    /**
+     * Repeats the padding to a length of size characters (code points)
+     */
+    private static String padding(int size, String padStr) {
+        if (padStr.isEmpty()) {
+            padStr = " ";
         }
-        return str.concat(substr(padding.toString(), 0, pads));
+        int padLen = padStr.codePointCount(0, padStr.length());
+        int copies = (size - 1) / padLen + 1;
+        return substr(padStr.repeat(copies), 0, size);
     }
 
     static class RegexpMatch {
@@ -2431,7 +2423,9 @@ public class Functions {
             return null;
         }
 
-        return DateTimeUtils.formatDateTime(millis.longValue(), picture, timezone);
+        // A number too large for a long is out of range: don't let longValue wrap it around to a valid date
+        long value = Math.abs(millis.doubleValue()) >= 0x1p63 ? Long.MAX_VALUE : millis.longValue();
+        return DateTimeUtils.formatDateTime(value, picture, timezone);
     }
 
     /**
@@ -2448,6 +2442,8 @@ public class Functions {
         if (value instanceof Long)
             return DateTimeUtils.formatInteger(value.longValue(), picture); // may not be exact as a double
         double d = value.doubleValue();
+        if (Double.isInfinite(d) && value instanceof BigInteger)
+            return DateTimeUtils.formatInteger((BigInteger) value, picture); // too large for a double
         if (Math.abs(d) >= 0x1p63 && !Double.isInfinite(d))
             return DateTimeUtils.formatInteger(BigDecimal.valueOf(d).toBigInteger(), picture); // too large for a long
         long l = value.longValue();

@@ -326,4 +326,17 @@ public class StringTest {
     for (String s : new String[] {"$", "$$", "$0", "$1", "$x", "\\", "\\$"})
       Assertions.assertEquals("a" + s + "c", jsonata("($r := $; $replace('abc', /(b)/, function($m){$r}))").evaluate(s), s);
   }
+
+    @Test
+    public void padLongPadding() {
+        String chars = "ab".repeat(50_000);
+        Map<String, Object> input = Map.of("c", chars);
+        Assertions.assertEquals(chars, jsonata("$pad('', 100000, c)").evaluate(input));
+        Assertions.assertEquals(chars, jsonata("$pad('', -100000, c)").evaluate(input));
+        Assertions.assertEquals("xabab", jsonata("$pad('x', 5, c)").evaluate(input));
+        Assertions.assertEquals("xabcab", jsonata("$pad('x', 6, 'abc')").evaluate(null));
+        Assertions.assertEquals("abcabcx", jsonata("$pad('x', -7, 'abc')").evaluate(null));
+        Assertions.assertEquals("x  ", jsonata("$pad('x', 3, '')").evaluate(null));
+        Assertions.assertEquals("x\ud83d\ude02b\ud83d\ude02", jsonata("$pad('x', 4, '\ud83d\ude02b')").evaluate(null));
+    }
 }

@@ -1,5 +1,6 @@
 package com.dashjoin.jsonata;
 
+import java.math.BigInteger;
 import static com.dashjoin.jsonata.Jsonata.jsonata;
 import static java.util.Arrays.asList;
 import static java.util.Map.of;
@@ -128,5 +129,19 @@ public class ParseIntegerTest {
             9007199254740993L, -9007199254740993L, 0}) {
             assertEquals("" + value, jsonata("$formatInteger(x, '0')").evaluate(of("x", value)));
         }
+    }
+
+    @Test
+    public void formatIntegerBeyondDouble() {
+        BigInteger big = BigInteger.TEN.pow(400);
+        assertEquals("1" + "0".repeat(400), jsonata("$formatInteger(x, '0')").evaluate(of("x", big)));
+        assertEquals("-1" + "0".repeat(400), jsonata("$formatInteger(x, '0')").evaluate(of("x", big.negate())));
+        String letters = (String) jsonata("$formatInteger(x, 'A')").evaluate(of("x", big));
+        BigInteger value = BigInteger.ZERO;
+        for (char c : letters.toCharArray()) {
+            value = value.multiply(BigInteger.valueOf(26)).add(BigInteger.valueOf(c - 'A' + 1));
+        }
+        assertEquals(big, value);
+        assertEquals(letters.toLowerCase(), jsonata("$formatInteger(x, 'a')").evaluate(of("x", big)));
     }
 }

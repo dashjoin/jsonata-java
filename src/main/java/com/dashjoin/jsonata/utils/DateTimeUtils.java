@@ -323,6 +323,20 @@ public class DateTimeUtils implements Serializable {
         return letters.stream().reduce("", (a, b) -> a + b);
     }
 
+    /**
+     * exact version of above, for numbers too large for a double
+     */
+    private static String decimalToLetters(BigInteger value, String aChar) {
+        StringBuilder letters = new StringBuilder();
+        char aCode = aChar.charAt(0);
+        while (value.signum() > 0) {
+            BigInteger[] result = value.subtract(BigInteger.ONE).divideAndRemainder(BigInteger.valueOf(26));
+            letters.append((char) (result[1].intValue() + aCode));
+            value = result[0];
+        }
+        return letters.reverse().toString();
+    }
+
     public static String formatInteger(long value, String picture) {
         return formatInteger(BigInteger.valueOf(value), picture);
     }
@@ -401,7 +415,10 @@ public class DateTimeUtils implements Serializable {
         value = value.abs();
         switch (format.primary) {
             case LETTERS:
-                formattedInteger = decimalToLetters(value.doubleValue(), format.case_type == tcase.UPPER ? "A" : "a");
+                String firstLetter = format.case_type == tcase.UPPER ? "A" : "a";
+                formattedInteger = Double.isInfinite(value.doubleValue())
+                    ? decimalToLetters(value, firstLetter)
+                    : decimalToLetters(value.doubleValue(), firstLetter);
                 break;
             case ROMAN:
                 if (value.compareTo(MAX_ROMAN) > 0) {

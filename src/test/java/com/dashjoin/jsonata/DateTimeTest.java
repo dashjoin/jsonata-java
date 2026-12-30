@@ -1,5 +1,7 @@
 package com.dashjoin.jsonata;
 
+import java.math.BigInteger;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.Assertions;
@@ -378,5 +380,16 @@ public class DateTimeTest {
         Assertions.assertEquals(8639977881600000L, toMillis("275760", "[Y000000]"));
         Assertions.assertEquals(8639977881600000L, toMillis("275760-001", "[Y000000]-[d001]"));
         Assertions.assertEquals(1514764800000L, toMillis("two thousand and eighteen", "[Yw]"));
+    }
+
+    @Test
+    public void fromMillisBeyondLong() {
+        BigInteger big = BigInteger.ONE.shiftLeft(64); // the low 64 bits are 0
+        for (Number n : new Number[] {big, big.negate(), new BigDecimal(big), BigInteger.TEN.pow(400)}) {
+            Assertions.assertNull(Jsonata.jsonata("$fromMillis(x)").evaluate(Map.of("x", n)), "" + n);
+            Assertions.assertNull(Jsonata.jsonata("$fromMillis(x, '[Y]')").evaluate(Map.of("x", n)), "" + n);
+        }
+        Assertions.assertEquals("1970-01-01T00:00:00.001Z",
+            Jsonata.jsonata("$fromMillis(x)").evaluate(Map.of("x", BigInteger.ONE)));
     }
 }
