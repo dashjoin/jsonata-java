@@ -86,4 +86,39 @@ public class ParseIntegerTest {
         }
         assertEquals(10000, jsonata("$length($formatInteger(10000000, 'I'))").evaluate(null));
     }
+
+    @Test
+    public void parseIntegerSignsAndModifiers() {
+        Object[][] cases = {
+            {"+12", "0", 12d},
+            {" 12", "0", 12d},
+            {" -12", "0", -12d},
+            {" +1,234", "#,##0", 1234d},
+            {"twenty-first", "w;o", 21d},
+            {"twenty-first", "w;o(-er)", 21d},
+            {"AB", "A;o(-er)", 28d},
+            {"XII", "I;o(-er)", 12d},
+            {"12th", "0;o(-en)", 12d},
+            {"1,234", "#,##0;c", 1234d}};
+        for (Object[] c : cases) {
+            Object res = jsonata("$parseInteger('" + c[0] + "', '" + c[1] + "')").evaluate(null);
+            assertEquals((double) c[2], ((Number) res).doubleValue(), c[0] + " " + c[1]);
+        }
+        assertEquals(null, jsonata("$parseInteger('+-12', '0')").evaluate(null));
+    }
+
+    @Test
+    public void formatIntegerBeyondLong() {
+        String[][] cases = {
+            {"1e19", "0", "10000000000000000000"},
+            {"-1e19", "0", "-10000000000000000000"},
+            {"1.5e20", "#,##0", "150,000,000,000,000,000,000"},
+            {"1e21", "w", "one billion trillion"},
+            {"1e21", "w;o", "one billion trillionth"},
+            {"1e19", "A", "CZTMZYGCWNYOQK"},
+            {"1e19", "I", "10000000000000000000"}};
+        for (String[] c : cases) {
+            assertEquals(c[2], jsonata("$formatInteger(" + c[0] + ", '" + c[1] + "')").evaluate(null), c[0] + " " + c[1]);
+        }
+    }
 }

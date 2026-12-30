@@ -2452,8 +2452,11 @@ public class Functions {
         if (value == null) {
             return null;
         }
+        double d = value.doubleValue();
+        if (Math.abs(d) >= 0x1p63 && !Double.isInfinite(d))
+            return DateTimeUtils.formatInteger(BigDecimal.valueOf(d).toBigInteger(), picture); // too large for a long
         long l = value.longValue();
-        if (value.doubleValue() < l)
+        if (d < l)
             l--; // round down (Math.floor), longValue truncates
         return DateTimeUtils.formatInteger(l, picture);
     }
@@ -2481,9 +2484,10 @@ public class Functions {
         if (picture != null) {
           if (picture.equals("#"))
             throw new JException("D3130", -1, picture);
-          boolean ordinal = picture.endsWith(";o");
-          if (ordinal)
-            picture = picture.substring(0, picture.length()-2);
+          String fullPicture = picture;
+          int semicolon = picture.lastIndexOf(';');
+          if (semicolon != -1)
+            picture = picture.substring(0, semicolon); // without the modifier, such as ";o" or ";o(-er)"
           if (picture.equals("a"))
             return Utils.convertNumber(DateTimeUtils.lettersToDecimal(value, 'a'));
           if (picture.equals("A"))
@@ -2494,10 +2498,11 @@ public class Functions {
             return DateTimeUtils.romanToDecimal(value);
           if (picture.equals("w") || picture.equals("W") || picture.equals("wW") || picture.equals("Ww"))
             return Utils.convertNumber(DateTimeUtils.wordsToDouble(value.toLowerCase(Locale.ROOT)));
-          String digits = DateTimeUtils.toAsciiDigits(value, ordinal ? picture + ";o" : picture);
+          String digits = DateTimeUtils.toAsciiDigits(value, fullPicture);
           if (digits != null) {
-            // the separators of the picture have been removed
-            value = digits;
+            // the separators of the picture have been removed.
+            // DecimalFormat doesn't accept leading spaces or a plus sign
+            value = digits.replaceFirst("^\\s*(?:\\+(?=[0-9]))?", "");
             picture = "0";
           }
           picture = picture.replaceAll("[1-9]", "0"); // DecimalFormat only knows 0 as a digit

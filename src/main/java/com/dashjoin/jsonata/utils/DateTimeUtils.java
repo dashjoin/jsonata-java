@@ -92,6 +92,21 @@ public class DateTimeUtils implements Serializable {
         return lookup(value, false, ordinal);
     }
 
+    // For numbers of any size
+    private static String lookup(BigInteger num, boolean prev, boolean ord) {
+        if (num.bitLength() < Long.SIZE) {
+            return lookup(num.longValue(), prev, ord);
+        }
+        BigInteger[] parts = num.divideAndRemainder(BigInteger.TEN.pow(3 * magnitudes.length));
+        String words = (prev ? ", " : "") + lookup(parts[0], false, false) + " " + magnitudes[magnitudes.length - 1];
+        if (parts[1].signum() > 0) {
+            words += lookup(parts[1], true, ord);
+        } else if (ord) {
+            words += "th";
+        }
+        return words;
+    }
+
     private static String lookup(long num, boolean prev, boolean ord) {
         String words = "";
         if (num <= 19) {
@@ -248,7 +263,7 @@ public class DateTimeUtils implements Serializable {
 
     // The largest number formatted in Roman numerals, as in the jsonata-js reference.
     // Larger numbers are formatted with digits.
-    private static final long MAX_ROMAN = 10_000_000;
+    private static final BigInteger MAX_ROMAN = BigInteger.valueOf(10_000_000);
 
     private static RomanNumeral[] romanNumerals = {
         new RomanNumeral(1000, "m"),
@@ -306,17 +321,22 @@ public class DateTimeUtils implements Serializable {
         return decimal;
     }
 
-    private static String decimalToLetters(long value, String aChar) {
+    // Uses double, like the jsonata-js reference, for numbers of any size
+    private static String decimalToLetters(double value, String aChar) {
         Vector<String> letters = new Vector<>();
         char aCode = aChar.charAt(0);
         while (value > 0) {
             letters.insertElementAt(Character.toString((char) ((value - 1) % 26 + aCode)), 0);
-            value = (value - 1) / 26;
+            value = Math.floor((value - 1) / 26);
         }
         return letters.stream().reduce("", (a, b) -> a + b);
     }
 
     public static String formatInteger(long value, String picture) {
+        return formatInteger(BigInteger.valueOf(value), picture);
+    }
+
+    public static String formatInteger(BigInteger value, String picture) {
         Format format = analyseIntegerPicture(picture);
         return formatInteger(value, format);
     }
@@ -381,25 +401,29 @@ public class DateTimeUtils implements Serializable {
     }
 
     private static String formatInteger(long value, Format format) {
+        return formatInteger(BigInteger.valueOf(value), format);
+    }
+
+    private static String formatInteger(BigInteger value, Format format) {
         String formattedInteger = "";
-        boolean negative = value < 0;
-        value = Math.abs(value);
+        boolean negative = value.signum() < 0;
+        value = value.abs();
         switch (format.primary) {
             case LETTERS:
-                formattedInteger = decimalToLetters(value, format.case_type == tcase.UPPER ? "A" : "a");
+                formattedInteger = decimalToLetters(value.doubleValue(), format.case_type == tcase.UPPER ? "A" : "a");
                 break;
             case ROMAN:
-                if (value > MAX_ROMAN) {
-                    formattedInteger = Long.toString(value);
+                if (value.compareTo(MAX_ROMAN) > 0) {
+                    formattedInteger = value.toString();
                     break;
                 }
-                formattedInteger = decimalToRoman((int)value);
+                formattedInteger = decimalToRoman(value.intValue());
                 if (format.case_type == tcase.UPPER) {
                     formattedInteger = formattedInteger.toUpperCase(Locale.ROOT);
                 }
                 break;
             case WORDS:
-                formattedInteger = numberToWords(value, format.ordinal);
+                formattedInteger = lookup(value, false, format.ordinal);
                 if (format.case_type == tcase.UPPER) {
                     formattedInteger = formattedInteger.toUpperCase(Locale.ROOT);
                 } else if (format.case_type == tcase.LOWER) {
@@ -407,7 +431,7 @@ public class DateTimeUtils implements Serializable {
                 }
                 break;
             case DECIMAL:
-                formattedInteger = "" + value;
+                formattedInteger = value.toString();
                 int padLength = format.mandatoryDigits - formattedInteger.length();
                 if (padLength > 0) {
                     formattedInteger = Functions.leftPad(formattedInteger, format.mandatoryDigits, "0");
