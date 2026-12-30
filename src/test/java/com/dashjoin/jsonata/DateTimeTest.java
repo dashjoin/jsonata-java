@@ -218,4 +218,11 @@ public class DateTimeTest {
     Assertions.assertNull(toMillis("2018-03-23 +0530", "[Y0001]-[M01]-[D01] [Z00.00]"));
     Assertions.assertNull(toMillis("2018-03-23 +05x30", "[Y0001]-[M01]-[D01] [Z00.00]"));
   }
+
+  @Test
+  public void testToMillisWordsDirectlyBeforeText() {
+    Assertions.assertEquals(36892800000L, toMillis("fourthmarch 1971", "[Dwo][Mn] [Y]"));
+    Assertions.assertEquals(1368662400000L, toMillis("SixteenthMay 2013", "[DWwo][MNn] [Y]"));
+    Assertions.assertEquals(1709164800000L, toMillis("sixtiethday 2024", "[dwo]day [Y]"));
+  }
 }

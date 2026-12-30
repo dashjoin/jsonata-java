@@ -49,13 +49,13 @@ import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneOffset;
 import java.time.temporal.IsoFields;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.Stack;
 import java.util.Vector;
 import java.util.regex.Matcher;
@@ -1326,9 +1326,10 @@ public class DateTimeUtils implements Serializable {
                 break;
             }
             case WORDS: {
-                Set<String> words = new HashSet<>();
-                words.addAll(wordValues.keySet());
+                List<String> words = new ArrayList<>(wordValues.keySet());
                 words.add("and");
+                // The longest words first, so that "fourth" is not read as "four", whatever follows it
+                words.sort(Comparator.comparingInt(String::length).reversed().thenComparing(Comparator.naturalOrder()));
                 words.add("[\\-, ]");
                 String regex = "(?:" + String.join("|", words.toArray(new String[words.size()])) + ")+";
                 matcher = new MatcherPart(regex) {
