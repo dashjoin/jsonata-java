@@ -191,7 +191,7 @@ public class Functions {
           b.append("null"); return;
         }
         
-        if (arg instanceof JFunction) {
+        if (arg instanceof JFunction || arg instanceof Pattern) {
             return;
         }
       
@@ -250,7 +250,7 @@ public class Functions {
                     b.append(' ');
                 final Object v = e.getValue();
                 if (v instanceof String || v instanceof Symbol
-                        || v instanceof JFunction) {
+                        || v instanceof JFunction || v instanceof Pattern) {
                     b.append('"');
                     string(b, v, prettify, indent + "  ");
                     b.append('"');
@@ -279,7 +279,8 @@ public class Functions {
                     b.append(indent);
                     b.append("  ");
                 }
-                if (v instanceof String || v instanceof Symbol || v instanceof JFunction) {
+                if (v instanceof String || v instanceof Symbol
+                        || v instanceof JFunction || v instanceof Pattern) {
                     b.append('"');
                     string(b, v, prettify, indent + "  ");
                     b.append('"');
@@ -2050,7 +2051,7 @@ public class Functions {
             return "array";
         }
 
-        if(Utils.isFunction(value) || isLambda(value)) {
+        if (Utils.isFunction(value) || isLambda(value) || value instanceof Pattern) {
             return "function";
         }
 
