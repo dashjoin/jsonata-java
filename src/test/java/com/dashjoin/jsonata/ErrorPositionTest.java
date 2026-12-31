@@ -39,6 +39,18 @@ public class ErrorPositionTest {
     }
 
     @Test
+    public void variableBinding() {
+        for (String op : new String[] { "@", "#" }) {
+            assertPosition("S0214", 7, "people" + op);
+            assertPosition("S0214", 8, "people" + op + " ");
+            assertPosition("S0214", 10, "people@$p" + op);
+            assertPosition("S0214", 8, "people" + op + "1");
+        }
+        JException e = assertThrows(JException.class, () -> jsonata("people@"));
+        assertEquals("The right side of \"@\" must be a variable name (start with $)", e.getMessage());
+    }
+
+    @Test
     public void functions() {
         assertPosition("D3060", 10, "1 + $sqrt(-1)");
         assertPosition("D3061", 7, "$power(0,-1)");
