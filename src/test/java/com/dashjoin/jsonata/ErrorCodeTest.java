@@ -34,7 +34,7 @@ public class ErrorCodeTest {
             assertError("D3110", "$toMillis('" + s + "')");
         assertEquals("The argument of the toMillis function must be an ISO 8601 formatted timestamp. Given \"abc\"",
             assertError("D3110", "$toMillis('abc')").getMessage());
-        assertError("D3136", "$toMillis('23 march 2018','[D] [MNn] [Y]')");
+        assertError("D3136", "$toMillis('23 abc 2018','[D] [MNn] [Y]')");
     }
 
     @Test
