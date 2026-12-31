@@ -18,6 +18,7 @@
 package com.dashjoin.jsonata;
 
 import com.dashjoin.jsonata.Jsonata.Frame;
+import com.dashjoin.jsonata.Parser.Symbol;
 
 /**
  * Configure max runtime / max recursion depth.
@@ -28,8 +29,11 @@ public class Timebox {
     long timeout = 5000L;
     int maxDepth = 100;
 
+    static final int CLOCK_INTERVAL = 100;
+
     long time = System.currentTimeMillis();
     int depth = 0;
+    int sinceClock = 0;
 
     /**
      * Protect the process/browser from a runnaway expression
@@ -51,16 +55,16 @@ public class Timebox {
         expr.setEvaluateEntryCallback( (_exp, _input, _env)-> {
             if (_env.isParallelCall) return;
             depth++;
-            checkRunnaway();
+            checkRunnaway(_exp);
         });
         expr.setEvaluateExitCallback( (_exp, _input, _env, _res)-> {
             if (_env.isParallelCall) return;
             depth--;
-            checkRunnaway();
+            checkRunnaway(_exp);
         });
     }
 
-    void checkRunnaway() {
+    void checkRunnaway(Symbol exp) {
         if (depth > maxDepth) {
             // stack too deep
             throw new JException("Stack overflow error: Check for non-terminating recursive function.  Consider rewriting as tail-recursive. Depth="+depth+" max="+maxDepth,-1);
@@ -68,6 +72,9 @@ public class Timebox {
                 //code: "U1001"
             //};
         }
+        if (!"function".equals(exp.type) && ++sinceClock < CLOCK_INTERVAL)
+            return;
+        sinceClock = 0;
         if (System.currentTimeMillis() - time > timeout) {
             // expression has run for too long
             throw new JException("Expression evaluation timeout: Check for infinite loop",-1);
