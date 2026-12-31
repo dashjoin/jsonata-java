@@ -326,4 +326,14 @@ public class StringTest {
     for (String s : new String[] {"$", "$$", "$0", "$1", "$x", "\\", "\\$"})
       Assertions.assertEquals("a" + s + "c", jsonata("($r := $; $replace('abc', /(b)/, function($m){$r}))").evaluate(s), s);
   }
+
+  /**
+   * A missing width doesn't pad
+   */
+  @Test
+  public void padMissingWidthTest() {
+    Assertions.assertEquals("a", jsonata("$pad('a', x)").evaluate(Map.of()));
+    Assertions.assertEquals("a", jsonata("$pad('a', x, '-')").evaluate(Map.of()));
+    Assertions.assertNull(jsonata("$pad(x, 5)").evaluate(Map.of()));
+  }
 }

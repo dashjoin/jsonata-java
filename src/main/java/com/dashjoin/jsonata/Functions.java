@@ -583,7 +583,8 @@ public class Functions {
         }
 
         String result;
-        int width = _width.intValue();
+        // a missing width doesn't pad
+        int width = _width == null ? 0 : _width.intValue();
 
         var padLength = Math.abs(width) - length(str);
         if (padLength > 0) {
