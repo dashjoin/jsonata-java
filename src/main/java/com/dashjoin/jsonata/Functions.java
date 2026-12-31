@@ -1430,8 +1430,11 @@ public class Functions {
             return null;
         }
 
-        return arg instanceof Integer || arg instanceof Long ?
-            Math.abs(arg.longValue()) : Math.abs(arg.doubleValue());
+        if (arg instanceof Long && arg.longValue() != Long.MIN_VALUE) {
+            return Math.abs(arg.longValue());
+        }
+        // The magnitude of Long.MIN_VALUE fits in a double, but not in a long.
+        return Math.abs(arg.doubleValue());
     }
 
     /**
