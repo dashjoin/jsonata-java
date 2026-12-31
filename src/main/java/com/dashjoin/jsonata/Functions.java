@@ -231,6 +231,9 @@ public class Functions {
         }
 
         if (arg instanceof Map) {
+            if (((Map) arg).isEmpty()) {
+                b.append("{}"); return;
+            }
             b.append('{');
             if (prettify)
                 b.append('\n');
@@ -257,8 +260,7 @@ public class Functions {
                 if (prettify)
                     b.append('\n');
             }
-            if (!((Map) arg).isEmpty())
-                b.deleteCharAt(b.length() - (prettify ? 2 : 1));
+            b.deleteCharAt(b.length() - (prettify ? 2 : 1));
             if (prettify)
                 b.append(indent);
             b.append('}');
