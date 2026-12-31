@@ -1,6 +1,7 @@
 package com.dashjoin.jsonata;
 
 import static com.dashjoin.jsonata.Jsonata.jsonata;
+import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -68,6 +69,29 @@ public class RuntimeTest {
     var frame = expr.createFrame();
     frame.setRuntimeBounds(1000, 10);
     Assertions.assertThrows(JException.class, () -> expr.evaluate(null, frame));
+  }
+
+  /**
+   * https://github.com/dashjoin/jsonata-java/issues/171
+   */
+  @Test
+  public void testRuntimeBoundsTimeoutStartsWithEachEvaluation() throws InterruptedException {
+    var expr = jsonata("1+1");
+    var frame = expr.createFrame();
+    frame.setRuntimeBounds(100, 50);
+    Assertions.assertEquals(2, expr.evaluate(null, frame));
+    Thread.sleep(200);
+    Assertions.assertEquals(2, expr.evaluate(null, frame));
+  }
+
+  @Test
+  public void testRuntimeBoundsFrameReusableAfterErrors() {
+    var expr = jsonata("a ? $error('x') : (((1+1)))");
+    var frame = expr.createFrame();
+    frame.setRuntimeBounds(100000, 10);
+    for (int i = 0; i < 5; i++)
+      Assertions.assertThrows(JException.class, () -> expr.evaluate(Map.of("a", true), frame));
+    Assertions.assertEquals(2, expr.evaluate(Map.of("a", false), frame));
   }
 
   boolean entered = false;
