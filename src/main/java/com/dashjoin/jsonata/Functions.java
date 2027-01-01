@@ -1354,7 +1354,8 @@ public class Functions {
         if (_radix == null) {
             radix = 10;
         } else {
-            radix = round(_radix, 0).intValue();
+            // half to even like round(), which doesn't accept infinity and NaN
+            radix = (int) Math.rint(_radix.doubleValue());
         }
 
         if (radix < 2 || radix > 36) {

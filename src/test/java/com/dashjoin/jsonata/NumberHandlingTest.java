@@ -50,6 +50,11 @@ public class NumberHandlingTest {
             JException e = assertThrows(JException.class, () -> jsonata("$formatBase(5, " + radix + ")").evaluate(null), radix);
             assertEquals("D3100", e.getError(), radix);
         }
+        for (double radix : new double[] { Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN }) {
+            JException e = assertThrows(JException.class,
+                () -> jsonata("$formatBase(5, radix)").evaluate(Map.of("radix", radix)), "" + radix);
+            assertEquals("D3100", e.getError(), "" + radix);
+        }
     }
 
     @Test
