@@ -56,6 +56,9 @@ import com.dashjoin.jsonata.utils.Signature;
 public class Jsonata {
 
     private static final Logger log = Logger.getLogger(Jsonata.class.getName());
+
+    private static final String EVALUATE_ENTRY = "__evaluate_entry";
+    private static final String EVALUATE_EXIT = "__evaluate_exit";
  
      // Start of Evaluator code
  
@@ -72,10 +75,19 @@ public class Jsonata {
 
         final Frame parent;
 
+        private final Frame root;
+
+        /**
+         * Set on the root frame once an evaluation callback was bound anywhere in this tree of frames.
+         * Without one, evaluate() does not need to search all parent frames twice per expression.
+         */
+        private volatile boolean hasCallbacks;
+
         public boolean isParallelCall;
 
         public Frame(Frame enclosingEnvironment) {
             parent = enclosingEnvironment;
+            root = parent == null ? this : parent.root;
             if (enclosingEnvironment!=null) {
                 base = enclosingEnvironment.base;
                 // timestamp: enclosingEnvironment ? enclosingEnvironment.timestamp : null,
@@ -85,6 +97,8 @@ public class Jsonata {
 
         public void bind(String name, Object val) {
             bindings.put(name, val);
+            if (EVALUATE_ENTRY.equals(name) || EVALUATE_EXIT.equals(name))
+                root.hasCallbacks = true;
         }
 
         public void bind(String name, JFunction function) { 
@@ -118,11 +132,11 @@ public class Jsonata {
         }
 
         public void setEvaluateEntryCallback(EntryCallback cb) {
-            bind("__evaluate_entry", cb);
+            bind(EVALUATE_ENTRY, cb);
         }
 
         public void setEvaluateExitCallback(ExitCallback cb) {
-            bind("__evaluate_exit", cb);
+            bind(EVALUATE_EXIT, cb);
         }
 
         // Guardrails extensions
@@ -190,7 +204,7 @@ public class Jsonata {
 
         environment.base.depth++;
         environment.base.guardrails();
-        var entryCallback = environment.lookup("__evaluate_entry");
+        var entryCallback = environment.root.hasCallbacks ? environment.lookup(EVALUATE_ENTRY) : null;
         if(entryCallback!=null) {
             ((EntryCallback)entryCallback).callback(expr, input, environment);
         }
@@ -265,7 +279,7 @@ public class Jsonata {
             result = /* await */ evaluateGroupExpression(expr.group, result, environment);
         }
  
-        var exitCallback = environment.lookup("__evaluate_exit");
+        var exitCallback = environment.root.hasCallbacks ? environment.lookup(EVALUATE_EXIT) : null;
         if(exitCallback!=null) {
             ((ExitCallback)exitCallback).callback(expr, input, environment, result);
         }
