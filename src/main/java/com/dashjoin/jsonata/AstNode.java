@@ -23,7 +23,7 @@ import java.util.List;
  * <li>A filter {@code [...]} applied to a step of an existing path is listed in {@link #getStages()} of that
  * step; otherwise, including on a node that becomes the first step of a path (as {@code $x} in
  * {@code $x[0].a}), it is listed in {@link #getPredicate()}. Check both.</li>
- * <li>If the parser ran in recover mode (not currently exposed by the public API) and
+ * <li>If the parser ran in recover mode and
  * {@link Jsonata#getErrors()} is not {@code null}, the tree may contain nodes of type {@code error}.</li>
  * </ul>
  *
@@ -80,6 +80,14 @@ public final class AstNode {
      */
     public int getPosition() {
         return symbol.position;
+    }
+
+    /**
+     * The syntax error recorded for this node when parsing in recover mode.
+     * @return the syntax error, or {@code null} for an ordinary syntax node
+     */
+    public JException getError() {
+        return symbol.error;
     }
 
     /**

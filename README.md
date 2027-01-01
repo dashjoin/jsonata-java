@@ -72,6 +72,20 @@ the registerFunction method:
 
 For more examples, please refer to this [test case](https://github.com/dashjoin/jsonata-java/blob/main/src/test/java/com/dashjoin/jsonata/CustomFunctionTest.java).
 
+### Inspect incomplete expressions
+
+Enable parser recovery to collect recoverable syntax errors and inspect the partial expression tree.
+
+```java
+var options = Jsonata.Options.builder().recover(true).build();
+var expression = Jsonata.jsonata("Account.", options);
+var diagnostics = expression.getErrors();
+var partialTree = expression.ast();
+```
+
+`getErrors()` returns `null` when there are no syntax errors. An expression with
+collected errors cannot be evaluated. By default, parsing throws at the first syntax error.
+
 ### Execution Scope
 
 `Jsonata.Frame` represents the execution scope or environment for a JSONata expression. It serves two primary purposes:

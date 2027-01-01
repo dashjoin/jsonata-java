@@ -2650,6 +2650,7 @@ public class Jsonata {
         public Long timeout;
         public Integer stack;
         public Integer sequence;
+        public boolean recover;
 
         public static OptionsBuilder builder() { return new OptionsBuilder(); }
         public static class OptionsBuilder {
@@ -2657,6 +2658,8 @@ public class Jsonata {
             public OptionsBuilder timeout(Long timeout) { options.timeout = timeout; return this; }
             public OptionsBuilder stack(Integer stack) { options.stack = stack; return this; }
             public OptionsBuilder sequence(Integer sequence) { options.sequence = sequence; return this; }
+            /** Collect recoverable syntax errors and retain the partial expression tree. */
+            public OptionsBuilder recover(boolean recover) { options.recover = recover; return this; }
             public Options build() { Options ret = options; options=null; return ret; }
         }
     }
@@ -2667,10 +2670,10 @@ public class Jsonata {
      * Internal constructor
      * @param expr
      */
-    Jsonata(String expr, Options options) { // boolean optionsRecover) {
+    Jsonata(String expr, Options options) {
         this.options = options;
         try {
-            ast = parser.parse(expr);//, optionsRecover);
+            ast = parser.parse(expr, options != null && options.recover);
             errors = ast.errors;
             ast.errors = null; //delete ast.errors;
         } catch(JException err) {
