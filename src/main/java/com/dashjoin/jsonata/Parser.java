@@ -45,6 +45,8 @@ import com.dashjoin.jsonata.utils.Signature;
 @SuppressWarnings({"unchecked"})
 public class Parser implements Serializable {
 
+    private static final long serialVersionUID = 1715263650618175397L;
+
     private static final Logger log = Logger.getLogger(Parser.class.getName());
     
     // This parser implements the 'Top down operator precedence' algorithm developed by Vaughan R Pratt; http://dl.acm.org/citation.cfm?id=512931.
@@ -52,7 +54,7 @@ public class Parser implements Serializable {
     // and in 'Beautiful Code', edited by Andy Oram and Greg Wilson, Copyright 2007 O'Reilly Media, Inc. 798-0-596-51004-6
 
     String source;
-    boolean recover;
+    private boolean recover;
 
     //var parser = function (source, recover) {
         Symbol node;
@@ -164,22 +166,7 @@ public class Parser implements Serializable {
 
 
         Symbol nud() {
-            // error - symbol has been invoked as a unary operator
-            final JException _err = new JException("S0211", position, value);
-
-            if (recover) {
-                /*
-                err.remaining = remainingTokens();
-                err.type = "error";
-                errors.add(err);
-                return err;
-                */
-                return new Symbol("(error)") {
-                    //JException err = _err;
-                };
-            } else {
-                throw _err;
-            }
+            return recordError(new JException("S0211", position, value));
         }
 
         Symbol led(Symbol left) {
@@ -249,14 +236,19 @@ public class Parser implements Serializable {
     }
         
         public Symbol handleError(JException err) {
+            node = recordError(err);
+            return node;
+        }
+
+        private Symbol recordError(JException err) {
             if (recover) {
                 err.remaining = remainingTokens();
                 errors.add(err);
-                //Symbol symbol = symbolTable.get("(error)");
-                Symbol node = new Symbol();
-                // FIXME node.error = err;
-                //node.type = "(error)";
-                return node;
+                Symbol errorNode = symbolTable.get("(error)").create();
+                errorNode.type = "error";
+                errorNode.error = err;
+                errorNode.position = err.getLocation();
+                return errorNode;
             } else {
                 throw err;
             }
@@ -520,7 +512,8 @@ public class Parser implements Serializable {
         register(new InfixR("(error)", 10) {
             @Override
             Symbol led(Symbol left) {
-                throw new UnsupportedOperationException("TODO", null);
+                lhs = left;
+                return this;
             }
         });
 
@@ -1447,6 +1440,19 @@ public class Parser implements Serializable {
     }
 
     public Symbol parse(String jsonata) {
+        return parse(jsonata, false);
+    }
+
+    Symbol parse(String jsonata, boolean recover) {
+        this.recover = recover;
+        try {
+            return parseExpression(jsonata);
+        } finally {
+            this.recover = false;
+        }
+    }
+
+    private Symbol parseExpression(String jsonata) {
         source = jsonata;
         ancestry = new ArrayList<>();
         ancestorIndex = 0;

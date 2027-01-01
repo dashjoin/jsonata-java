@@ -36,14 +36,7 @@ public class ParserTest {
    */
   @Test
   public void testStaleErrorsDoNotLeakIntoNextParse() {
-    Parser parser = Jsonata.getParser();
-    parser.recover = true;
-    Jsonata broken;
-    try {
-      broken = jsonata("[1,2");
-    } finally {
-      parser.recover = false;
-    }
+    Jsonata broken = jsonata("[1,2", Jsonata.Options.builder().recover(true).build());
     Assertions.assertEquals(1, broken.getErrors().size());
 
     Jsonata valid = jsonata("1+1");

@@ -111,14 +111,7 @@ public class AstTest {
 
   @Test
   public void testRecoverModeErrorNodes() {
-    Parser parser = Jsonata.getParser();
-    parser.recover = true;
-    Jsonata broken;
-    try {
-      broken = jsonata("1 +");
-    } finally {
-      parser.recover = false;
-    }
+    Jsonata broken = jsonata("1 +", Jsonata.Options.builder().recover(true).build());
     Assertions.assertNotNull(broken.getErrors());
     AstNode err = broken.ast().getRhs();
     Assertions.assertEquals("error", err.getType());
