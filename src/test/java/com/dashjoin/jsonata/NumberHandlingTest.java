@@ -39,6 +39,20 @@ public class NumberHandlingTest {
     }
 
     @Test
+    public void formatBaseRoundsTheRadix() {
+        // half to even, like the value
+        assertEquals("101", jsonata("$formatBase(5, 1.5)").evaluate(null));
+        assertEquals("101", jsonata("$formatBase(5, 2.5)").evaluate(null));
+        assertEquals("11", jsonata("$formatBase(5, 3.5)").evaluate(null));
+        assertEquals("zz", jsonata("$formatBase(1295, 35.5)").evaluate(null));
+        assertEquals("zz", jsonata("$formatBase(1295, 36.5)").evaluate(null));
+        for (String radix : new String[] { "1.4", "36.6" }) {
+            JException e = assertThrows(JException.class, () -> jsonata("$formatBase(5, " + radix + ")").evaluate(null), radix);
+            assertEquals("D3100", e.getError(), radix);
+        }
+    }
+
+    @Test
     public void invalidNumbers() {
         // accepted by Double.valueOf, but not by jsonata-js
         for (String s : new String[] { "1d", "1f", "1.", ".5", "+5", " 12 ", "12 ", "Infinity", "NaN", "1e400" }) {

@@ -1354,7 +1354,7 @@ public class Functions {
         if (_radix == null) {
             radix = 10;
         } else {
-            radix = _radix.intValue();
+            radix = round(_radix, 0).intValue();
         }
 
         if (radix < 2 || radix > 36) {
